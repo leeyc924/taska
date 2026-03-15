@@ -29,6 +29,16 @@ export interface Task {
   workflow_summary: WorkflowSummary;
 }
 
+export interface SubAgentConfig {
+  sub_agent_id: string;
+  sub_agent_name: string;
+  sub_agent_description: string | null;
+  max_calls: number;
+  timeout_seconds: number;
+  condition: string | null;
+  priority: number;
+}
+
 export interface Agent {
   id: string;
   name: string;
@@ -46,6 +56,8 @@ export interface Agent {
   prompt_label: string | null;
   created_at: string;
   updated_at: string;
+  sub_agent_execution_mode: 'autonomous' | 'sequential' | 'parallel';
+  sub_agents?: SubAgentConfig[];
 }
 
 export interface Step {
