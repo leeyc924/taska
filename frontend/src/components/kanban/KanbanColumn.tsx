@@ -1,9 +1,8 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { KanbanCard } from "./KanbanCard";
+import { DRAGGABLE_STATUSES, DROPPABLE_STATUSES } from "../../utils/kanban-rules";
 import type { Task, TaskStatus } from "../../types";
-
-const DRAGGABLE_STATUSES: TaskStatus[] = ["pending", "paused"];
 
 const columnConfig: Record<TaskStatus, { label: string; headerColor: string }> = {
   pending: { label: "Pending", headerColor: "text-gray-600" },
@@ -19,13 +18,13 @@ interface KanbanColumnProps {
 }
 
 export function KanbanColumn({ status, tasks }: KanbanColumnProps) {
-  const isDroppable = DRAGGABLE_STATUSES.includes(status);
-  const isDraggableColumn = isDroppable;
+  const isDropTarget = DROPPABLE_STATUSES.includes(status);
+  const isDraggableColumn = DRAGGABLE_STATUSES.includes(status);
   const { label, headerColor } = columnConfig[status];
 
   const { setNodeRef, isOver } = useDroppable({
     id: `column-${status}`,
-    disabled: !isDroppable,
+    disabled: !isDropTarget,
   });
 
   return (
@@ -60,7 +59,7 @@ export function KanbanColumn({ status, tasks }: KanbanColumnProps) {
 
         {tasks.length === 0 && (
           <div className="flex-1 flex items-center justify-center text-xs text-muted py-4">
-            {isDroppable ? "Drop here" : "Empty"}
+            {isDropTarget ? "Drop here" : "Empty"}
           </div>
         )}
       </div>
