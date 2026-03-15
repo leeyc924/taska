@@ -44,6 +44,8 @@
 | `backend/app/services/agent_runner.py` | Agent process management |
 | `backend/app/services/context_manager.py` | Shared context read/write |
 | `backend/app/services/langfuse_client.py` | Langfuse tracing wrapper |
+| `backend/app/routers/settings.py` | Settings CRUD endpoints |
+| `backend/app/routers/stats.py` | Aggregation endpoints (tokens today) |
 | `backend/app/utils/claude_client.py` | Anthropic SDK wrapper (OAuth) |
 | `backend/app/utils/file_store.py` | Artifact file management |
 | `backend/tests/conftest.py` | Test fixtures (test DB, test client) |
@@ -96,6 +98,7 @@
 | `frontend/src/routes/agents/new.tsx` | New agent page |
 | `frontend/src/routes/agents/$agentId.tsx` | Edit agent page |
 | `frontend/src/routes/runs.tsx` | Runs history page |
+| `frontend/src/routes/settings.tsx` | Settings page |
 
 ---
 
@@ -470,7 +473,7 @@ class StepExecution(SQLModel, table=True):
     estimated_cost: float | None = None
     duration_ms: int | None = None
     error: str | None = None
-    started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    started_at: datetime | None = None
     finished_at: datetime | None = None
 ```
 
@@ -715,8 +718,10 @@ class WorkflowRunResponse(BaseModel):
 
 class StepExecutionResponse(BaseModel):
     id: uuid.UUID
+    workflow_run_id: uuid.UUID
     step_id: uuid.UUID
     parent_execution_id: uuid.UUID | None
+    langfuse_trace_id: str | None
     status: ExecutionStatus
     retry_count: int
     input_context: dict[str, Any] | None
@@ -887,14 +892,20 @@ async def create_project(body: ProjectCreate, session: AsyncSession = Depends(ge
 async def list_projects(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    sort: str = Query("created_at:desc"),
     session: AsyncSession = Depends(get_session),
 ):
     offset = (page - 1) * limit
     total_result = await session.exec(select(func.count(Project.id)))
     total = total_result.one()
 
+    # Parse sort parameter (field:direction)
+    sort_field, sort_dir = sort.split(":") if ":" in sort else (sort, "desc")
+    column = getattr(Project, sort_field, Project.created_at)
+    order = column.desc() if sort_dir == "desc" else column.asc()
+
     result = await session.exec(
-        select(Project).order_by(Project.created_at.desc()).offset(offset).limit(limit)
+        select(Project).order_by(order).offset(offset).limit(limit)
     )
     projects = result.all()
 
@@ -1719,7 +1730,231 @@ git commit -m "feat: add Projects list page"
 
 ---
 
-### Task 26: Final Integration Test
+### Task 26: Settings API + Page
+
+**Files:**
+- Create: `backend/app/routers/settings.py`
+- Create: `frontend/src/routes/settings.tsx`
+
+- [ ] **Step 1: Write failing test for settings API**
+
+```python
+# backend/tests/test_settings.py
+import pytest
+from httpx import AsyncClient
+
+
+@pytest.mark.asyncio
+async def test_get_settings(client: AsyncClient):
+    resp = await client.get("/api/settings")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "langfuse_host" in data
+    assert "artifact_base_path" in data
+    assert "default_model" in data
+
+
+@pytest.mark.asyncio
+async def test_update_settings(client: AsyncClient):
+    resp = await client.patch("/api/settings", json={"default_model": "claude-opus-4-6"})
+    assert resp.status_code == 200
+    assert resp.json()["default_model"] == "claude-opus-4-6"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+- [ ] **Step 3: Implement settings router** — Settings are stored in a JSON file (`settings.json`) alongside the DB. GET returns current settings, PATCH merges updates. Fields: `langfuse_host`, `langfuse_public_key`, `langfuse_secret_key`, `artifact_base_path`, `default_model`.
+
+- [ ] **Step 4: Create Settings frontend page** — Form with fields for Langfuse config, artifact path, default model. Save button calls PATCH.
+
+- [ ] **Step 5: Mount router, run tests, verify PASS**
+
+- [ ] **Step 6: Commit**
+
+```bash
+git commit -m "feat: add Settings API and Settings page"
+```
+
+---
+
+### Task 27: Stats Aggregation API (Tokens Today)
+
+**Files:**
+- Create: `backend/app/routers/stats.py`
+
+- [ ] **Step 1: Write failing test**
+
+```python
+# backend/tests/test_stats.py
+import pytest
+from httpx import AsyncClient
+
+
+@pytest.mark.asyncio
+async def test_get_tokens_today(client: AsyncClient):
+    resp = await client.get("/api/stats/tokens-today")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "total_input_tokens" in data
+    assert "total_output_tokens" in data
+    assert "estimated_cost" in data
+```
+
+- [ ] **Step 2: Implement stats router** — `GET /api/stats/tokens-today` aggregates `StepExecution.token_usage` and `estimated_cost` for all executions started today (UTC). Returns `{ total_input_tokens, total_output_tokens, estimated_cost }`.
+
+- [ ] **Step 3: Wire to Dashboard** — Update Dashboard page (Task 10) to call `/api/stats/tokens-today` for the "Tokens Today" stat card.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add tokens-today stats API and wire to Dashboard"
+```
+
+---
+
+### Task 28: Sub-agent Spawning Mechanism
+
+**Files:**
+- Modify: `backend/app/services/agent_runner.py`
+- Modify: `backend/app/services/workflow_engine.py`
+
+This task defines how agents spawn sub-agents during execution.
+
+- [ ] **Step 1: Design sub-agent spawning via tool_use**
+
+The agent's system prompt can include a `spawn_sub_agent` tool definition. When Claude responds with a `tool_use` block for `spawn_sub_agent`, the AgentRunner:
+1. Checks `can_spawn_sub` and `max_sub_agents` on the Agent config
+2. Creates a child `StepExecution` with `parent_execution_id` pointing to the current execution
+3. Runs the sub-agent as a new asyncio task with its own AgentRunner
+4. Broadcasts `sub_agent_spawned` WebSocket event
+5. Waits for sub-agent completion, then returns results to the parent agent's next message
+6. Broadcasts `sub_agent_completed` WebSocket event
+
+- [ ] **Step 2: Write failing test**
+
+```python
+# backend/tests/test_sub_agent.py
+import pytest
+from unittest.mock import AsyncMock, patch
+
+from app.services.agent_runner import AgentRunner
+
+
+@pytest.mark.asyncio
+async def test_sub_agent_spawning():
+    """Agent with can_spawn_sub=True can spawn sub-agents via tool_use."""
+    runner = AgentRunner(...)
+    # Mock Claude to return a spawn_sub_agent tool_use
+    # Verify child StepExecution is created with parent_execution_id
+    # Verify max_sub_agents is enforced
+    pass
+```
+
+- [ ] **Step 3: Implement spawn logic in AgentRunner** — Add `_handle_tool_use` method that intercepts `spawn_sub_agent` tool calls. Creates child execution, runs sub-agent, returns result to parent.
+
+- [ ] **Step 4: Add `spawn_sub_agent` tool definition** — Auto-injected into agent's tools list when `can_spawn_sub=True`:
+```json
+{
+  "name": "spawn_sub_agent",
+  "description": "Spawn a sub-agent to handle a subtask",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "agent_id": { "type": "string", "description": "ID of the agent to spawn" },
+      "task_description": { "type": "string", "description": "What the sub-agent should do" }
+    },
+    "required": ["agent_id", "task_description"]
+  }
+}
+```
+
+- [ ] **Step 5: Run tests, verify PASS**
+
+- [ ] **Step 6: Commit**
+
+```bash
+git commit -m "feat: add sub-agent spawning via tool_use mechanism"
+```
+
+---
+
+### Task 29: STOP Cleanup & PAUSE Graceful Handling
+
+**Files:**
+- Modify: `backend/app/services/workflow_engine.py`
+- Modify: `backend/app/utils/file_store.py`
+
+- [ ] **Step 1: Implement `_partial` artifact marking on STOP**
+
+When STOP is triggered:
+1. Cancel the running asyncio task
+2. Scan `artifacts/{project_id}/{task_id}/{step_id}/` for any files modified after `started_at`
+3. Rename incomplete files with `_partial` suffix
+4. Preserve context at last completed step
+
+```python
+# In file_store.py
+async def mark_partial_artifacts(project_id, task_id, step_id, started_at):
+    """Rename artifacts modified after started_at with _partial suffix."""
+    step_dir = self.base_path / str(project_id) / str(task_id) / str(step_id)
+    if not step_dir.exists():
+        return
+    for file in step_dir.iterdir():
+        if file.stat().st_mtime > started_at.timestamp() and "_partial" not in file.name:
+            new_name = file.stem + "_partial" + file.suffix
+            file.rename(step_dir / new_name)
+```
+
+- [ ] **Step 2: Implement graceful PAUSE** — PAUSE waits for current Claude API call to complete (don't cancel mid-response), then sets `paused` flag. The engine checks the flag after each API response completes, not between steps only.
+
+- [ ] **Step 3: Write test for STOP cleanup**
+
+- [ ] **Step 4: Write test for graceful PAUSE**
+
+- [ ] **Step 5: Run tests, verify PASS**
+
+- [ ] **Step 6: Commit**
+
+```bash
+git commit -m "feat: add STOP cleanup (_partial artifacts) and graceful PAUSE"
+```
+
+---
+
+### Task 30: Task List Status Filter + Stub Endpoints for Dashboard
+
+**Files:**
+- Modify: `backend/app/routers/tasks.py`
+- Modify: `backend/app/routers/workflow_runs.py`
+
+- [ ] **Step 1: Add `?status=` filter to task list endpoint**
+
+```python
+@router.get("", response_model=PaginatedResponse[TaskResponse])
+async def list_tasks(
+    project_id: uuid.UUID,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    status: TaskStatus | None = Query(None),
+    session: AsyncSession = Depends(get_session),
+):
+    query = select(Task).where(Task.project_id == project_id)
+    if status:
+        query = query.where(Task.status == status)
+    # ... pagination
+```
+
+- [ ] **Step 2: Create a stub `GET /api/workflow-runs` endpoint early** (move from Task 22 to be available before Dashboard is built). Returns empty paginated response initially.
+
+- [ ] **Step 3: Commit**
+
+```bash
+git commit -m "feat: add task status filter and stub workflow-runs endpoint"
+```
+
+---
+
+### Task 31: Final Integration Test
 
 - [ ] **Step 1: Run full backend test suite**
 
@@ -1735,7 +1970,9 @@ Expected: 80%+ coverage, all tests PASS
   2. Start frontend: `cd frontend && npm run dev`
   3. Create project → Create agent → Create task → Add workflow with steps → Run workflow
   4. Verify: Kanban updates, pipeline shows progress, logs stream in real-time
-  5. Test: Pause, Resume, Stop, Inject, Retry
+  5. Test: Pause (verify waits for API call), Resume, Stop (verify `_partial` artifacts), Inject, Retry
+  6. Test: Sub-agent spawning (agent with `can_spawn_sub=True`)
+  7. Test: Settings page (Langfuse config, default model)
 
 - [ ] **Step 3: Commit any fixes**
 

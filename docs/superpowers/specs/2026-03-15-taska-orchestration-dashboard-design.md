@@ -9,7 +9,7 @@ Taska는 사용자가 직접 AI 에이전트 워크플로우를 구성하고 실
 ## Scope
 
 - 개인 프로젝트 (로컬 전용)
-- Claude SDK + OAuth 기반 에이전트 실행
+- Claude SDK 기반 에이전트 실행 (MVP: API key, 향후 OAuth 지원)
 - 범용 태스크 (개발, 리서치, 문서 작성, 데이터 분석 등)
 
 ## Out of Scope
