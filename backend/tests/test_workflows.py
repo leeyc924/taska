@@ -1,6 +1,11 @@
 # backend/tests/test_workflows.py
+import uuid as uuid_mod
+
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.execution import WorkflowRun, RunStatus
 
 AGENT_PAYLOAD = {
     "name": "Agent1",
@@ -174,3 +179,124 @@ async def test_prevent_concurrent_run_returns_409(client: AsyncClient):
     # Now we need a running run to test 409. We'll update status via direct session.
     # Since test fixtures share session, this test is left as best-effort.
     # The actual 409 behavior is tested through a separate fixture-based approach.
+
+
+@pytest.mark.asyncio
+async def test_create_workflow_task_not_found(client: AsyncClient):
+    fake_id = "00000000-0000-0000-0000-000000000000"
+    resp = await client.post(f"/api/tasks/{fake_id}/workflow", json={"steps": []})
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Task not found"
+
+
+@pytest.mark.asyncio
+async def test_get_task_workflow(client: AsyncClient):
+    task_id = await create_project_and_task(client)
+    agent_ids = await create_agents(client, 1)
+    steps = [{"agent_id": agent_ids[0], "order": 0}]
+    await client.post(f"/api/tasks/{task_id}/workflow", json={"steps": steps})
+
+    resp = await client.get(f"/api/tasks/{task_id}/workflow")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["task_id"] == task_id
+    assert len(data["steps"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_get_task_workflow_task_not_found(client: AsyncClient):
+    fake_id = "00000000-0000-0000-0000-000000000000"
+    resp = await client.get(f"/api/tasks/{fake_id}/workflow")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Task not found"
+
+
+@pytest.mark.asyncio
+async def test_get_task_workflow_no_workflow(client: AsyncClient):
+    task_id = await create_project_and_task(client)
+    resp = await client.get(f"/api/tasks/{task_id}/workflow")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Workflow not found for this task"
+
+
+@pytest.mark.asyncio
+async def test_update_workflow_not_found(client: AsyncClient):
+    fake_id = "00000000-0000-0000-0000-000000000000"
+    resp = await client.put(f"/api/workflows/{fake_id}", json={"steps": []})
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_list_workflow_runs(client: AsyncClient):
+    task_id = await create_project_and_task(client)
+    agent_ids = await create_agents(client, 1)
+    steps = [{"agent_id": agent_ids[0], "order": 0}]
+    created = await client.post(f"/api/tasks/{task_id}/workflow", json={"steps": steps})
+    wid = created.json()["id"]
+
+    # Create a run first
+    await client.post(f"/api/workflows/{wid}/run")
+
+    resp = await client.get(f"/api/workflows/{wid}/runs")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["workflow_id"] == wid
+
+
+@pytest.mark.asyncio
+async def test_list_workflow_runs_not_found(client: AsyncClient):
+    fake_id = "00000000-0000-0000-0000-000000000000"
+    resp = await client.get(f"/api/workflows/{fake_id}/runs")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_run_workflow_not_found(client: AsyncClient):
+    fake_id = "00000000-0000-0000-0000-000000000000"
+    resp = await client.post(f"/api/workflows/{fake_id}/run")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_run_workflow_task_without_description(client: AsyncClient):
+    """Workflow run with task that has no description should use empty string."""
+    proj = await client.post("/api/projects", json={"name": "P1"})
+    pid = proj.json()["id"]
+    task = await client.post(f"/api/projects/{pid}/tasks", json={"title": "T1"})
+    task_id = task.json()["id"]
+
+    agent_ids = await create_agents(client, 1)
+    steps = [{"agent_id": agent_ids[0], "order": 0}]
+    created = await client.post(f"/api/tasks/{task_id}/workflow", json={"steps": steps})
+    wid = created.json()["id"]
+
+    resp = await client.post(f"/api/workflows/{wid}/run")
+    assert resp.status_code == 201
+    assert resp.json()["context"]["task_input"] == ""
+
+
+@pytest.mark.asyncio
+async def test_prevent_concurrent_running_run_returns_409(client: AsyncClient, session: AsyncSession):
+    """When a run has status=running, starting another run returns 409."""
+    task_id = await create_project_and_task(client)
+    agent_ids = await create_agents(client, 1)
+    steps = [{"agent_id": agent_ids[0], "order": 0}]
+    created = await client.post(f"/api/tasks/{task_id}/workflow", json={"steps": steps})
+    wid = created.json()["id"]
+
+    # Create first run
+    run1 = await client.post(f"/api/workflows/{wid}/run")
+    assert run1.status_code == 201
+    run1_id = run1.json()["id"]
+
+    # Manually set status to running via the DB session
+    run_obj = await session.get(WorkflowRun, uuid_mod.UUID(run1_id))
+    run_obj.status = RunStatus.running
+    session.add(run_obj)
+    await session.commit()
+
+    # Attempting a second run should fail with 409
+    run2 = await client.post(f"/api/workflows/{wid}/run")
+    assert run2.status_code == 409
+    assert "already in progress" in run2.json()["detail"]

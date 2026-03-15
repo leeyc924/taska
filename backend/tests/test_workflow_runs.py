@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -21,7 +21,7 @@ from app.models import (
     RunStatus,
     ExecutionStatus,
 )
-from app.routers.workflow_runs import get_engine
+from app.routers.workflow_runs import get_engine, _get_engine
 
 
 @pytest.fixture
@@ -288,3 +288,113 @@ class TestSkipStepExecution:
     async def test_skip_404(self, client):
         resp = await client.post(f"/api/step-executions/{uuid.uuid4()}/skip")
         assert resp.status_code == 404
+
+    @pytest.mark.asyncio
+    async def test_skip_failed_execution(self, client, db_session):
+        seed = await _seed(db_session)
+        se = seed["step_execution"]
+        se.status = ExecutionStatus.failed
+        se.error = "something broke"
+        db_session.add(se)
+        await db_session.commit()
+        resp = await client.post(f"/api/step-executions/{se.id}/skip")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "skipped"
+
+
+class TestPauseRunNotFound:
+    @pytest.mark.asyncio
+    async def test_pause_not_found(self, client):
+        resp = await client.post(f"/api/workflow-runs/{uuid.uuid4()}/pause")
+        assert resp.status_code == 404
+
+
+class TestResumeRunNotFound:
+    @pytest.mark.asyncio
+    async def test_resume_not_found(self, client):
+        resp = await client.post(f"/api/workflow-runs/{uuid.uuid4()}/resume")
+        assert resp.status_code == 404
+
+
+class TestStopRunNotFound:
+    @pytest.mark.asyncio
+    async def test_stop_not_found(self, client):
+        resp = await client.post(f"/api/workflow-runs/{uuid.uuid4()}/stop")
+        assert resp.status_code == 404
+
+
+class TestStopPausedRun:
+    @pytest.mark.asyncio
+    async def test_stop_paused_run(self, client, db_session, mock_engine):
+        seed = await _seed(db_session)
+        seed["run"].status = RunStatus.paused
+        db_session.add(seed["run"])
+        await db_session.commit()
+        resp = await client.post(f"/api/workflow-runs/{seed['run'].id}/stop")
+        assert resp.status_code == 200
+        mock_engine.request_stop.assert_called_once()
+
+
+class TestInjectNoCurrentStep:
+    @pytest.mark.asyncio
+    async def test_inject_no_running_or_pending_step(self, client, db_session):
+        """Inject when all step executions are done."""
+        seed = await _seed(db_session)
+        se = seed["step_execution"]
+        se.status = ExecutionStatus.done
+        db_session.add(se)
+        await db_session.commit()
+
+        resp = await client.post(
+            f"/api/workflow-runs/{seed['run'].id}/inject",
+            json={"message": "hello"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["at_step"] == "unknown"
+
+
+class TestGetEngineInit:
+    def test_get_engine_lazy_init(self):
+        """Test that _get_engine initializes the engine singleton."""
+        import app.routers.workflow_runs as wr_module
+
+        original = wr_module._engine_instance
+        wr_module._engine_instance = None
+        try:
+            engine = _get_engine()
+            assert engine is not None
+            assert wr_module._engine_instance is engine
+        finally:
+            wr_module._engine_instance = original
+
+    def test_get_engine_wrapper(self):
+        """Test that get_engine() calls _get_engine()."""
+        import app.routers.workflow_runs as wr_module
+
+        original = wr_module._engine_instance
+        wr_module._engine_instance = None
+        try:
+            engine = get_engine()
+            assert engine is not None
+        finally:
+            wr_module._engine_instance = original
+
+
+class TestListWorkflowRunsWithData:
+    @pytest.mark.asyncio
+    async def test_list_returns_step_executions(self, client, db_session):
+        seed = await _seed(db_session)
+        resp = await client.get("/api/workflow-runs")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 1
+        run = data["items"][0]
+        assert len(run["step_executions"]) == 1
+
+    @pytest.mark.asyncio
+    async def test_get_returns_step_executions(self, client, db_session):
+        seed = await _seed(db_session)
+        resp = await client.get(f"/api/workflow-runs/{seed['run'].id}")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["step_executions"]) == 1

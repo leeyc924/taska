@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlmodel import SQLModel
@@ -255,3 +255,141 @@ class TestWorkflowEngineFlags:
         engine.request_pause("run-1")
         engine.request_resume("run-1")
         assert "run-1" not in engine._pause_flags
+
+
+class TestWorkflowEngineSkippedStep:
+    @pytest.mark.asyncio
+    async def test_skipped_step_is_not_run(self, engine_db):
+        """If a step execution is already done/skipped, the agent is not called."""
+        seed = await _seed_workflow(engine_db, num_steps=2)
+        # Mark the first step execution as done
+        async with engine_db() as session:
+            se = await session.get(StepExecution, seed["step_executions"][0].id)
+            se.status = ExecutionStatus.done
+            session.add(se)
+            await session.commit()
+
+        mock_runner = _make_mock_runner()
+        engine = WorkflowEngine(session_factory=engine_db, agent_runner=mock_runner)
+        await engine.execute(seed["run"].id)
+
+        # Only the second step should be run
+        assert mock_runner.run.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_skipped_execution_status_is_preserved(self, engine_db):
+        """If a step execution is skipped, it stays skipped after run."""
+        seed = await _seed_workflow(engine_db, num_steps=2)
+        async with engine_db() as session:
+            se = await session.get(StepExecution, seed["step_executions"][0].id)
+            se.status = ExecutionStatus.skipped
+            session.add(se)
+            await session.commit()
+
+        mock_runner = _make_mock_runner()
+        engine = WorkflowEngine(session_factory=engine_db, agent_runner=mock_runner)
+        await engine.execute(seed["run"].id)
+
+        async with engine_db() as session:
+            se = await session.get(StepExecution, seed["step_executions"][0].id)
+            assert se.status == ExecutionStatus.skipped
+
+        assert mock_runner.run.call_count == 1
+
+
+class TestWorkflowEngineLangfuse:
+    @pytest.mark.asyncio
+    async def test_langfuse_log_generation_called(self, engine_db):
+        """When langfuse creates a trace, log_generation is called for each step."""
+        seed = await _seed_workflow(engine_db, num_steps=1)
+        mock_runner = _make_mock_runner()
+
+        mock_langfuse = MagicMock()
+        mock_langfuse.create_trace.return_value = "trace-123"
+        mock_span = MagicMock()
+        mock_span.id = "span-123"
+        mock_langfuse.create_span.return_value = mock_span
+        mock_langfuse.log_generation = MagicMock()
+        mock_langfuse.flush = MagicMock()
+
+        engine = WorkflowEngine(
+            session_factory=engine_db,
+            agent_runner=mock_runner,
+            langfuse_client=mock_langfuse,
+        )
+        await engine.execute(seed["run"].id)
+
+        mock_langfuse.log_generation.assert_called_once()
+        mock_langfuse.flush.assert_called_once()
+
+
+class TestWorkflowEngineStopAfterStep:
+    @pytest.mark.asyncio
+    async def test_stop_after_completing_step(self, engine_db):
+        """Stop flag checked after step completes stops further execution."""
+        seed = await _seed_workflow(engine_db, num_steps=2)
+
+        call_count = 0
+
+        async def run_and_set_stop(**kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                # Set stop flag during first step execution
+                engine.request_stop(str(seed["run"].id))
+            return AgentResult(
+                output_text=f"output-{call_count}",
+                summary=f"summary-{call_count}",
+                artifacts=[],
+                input_tokens=10,
+                output_tokens=20,
+                duration_ms=100,
+                model="test-model",
+            )
+
+        mock_runner = AsyncMock(spec=["run"])
+        mock_runner.run = AsyncMock(side_effect=run_and_set_stop)
+
+        engine = WorkflowEngine(session_factory=engine_db, agent_runner=mock_runner)
+        await engine.execute(seed["run"].id)
+
+        # Only the first step should have run
+        assert mock_runner.run.call_count == 1
+
+        async with engine_db() as session:
+            run = await session.get(WorkflowRun, seed["run"].id)
+            assert run.status == RunStatus.failed
+
+    @pytest.mark.asyncio
+    async def test_pause_after_completing_step(self, engine_db):
+        """Pause flag checked after step completes pauses execution."""
+        seed = await _seed_workflow(engine_db, num_steps=2)
+
+        call_count = 0
+
+        async def run_and_set_pause(**kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                engine.request_pause(str(seed["run"].id))
+            return AgentResult(
+                output_text=f"output-{call_count}",
+                summary=f"summary-{call_count}",
+                artifacts=[],
+                input_tokens=10,
+                output_tokens=20,
+                duration_ms=100,
+                model="test-model",
+            )
+
+        mock_runner = AsyncMock(spec=["run"])
+        mock_runner.run = AsyncMock(side_effect=run_and_set_pause)
+
+        engine = WorkflowEngine(session_factory=engine_db, agent_runner=mock_runner)
+        await engine.execute(seed["run"].id)
+
+        assert mock_runner.run.call_count == 1
+
+        async with engine_db() as session:
+            run = await session.get(WorkflowRun, seed["run"].id)
+            assert run.status == RunStatus.paused

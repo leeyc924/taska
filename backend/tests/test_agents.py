@@ -87,3 +87,23 @@ async def test_soft_delete_agent(client: AsyncClient):
 async def test_soft_delete_agent_not_found(client: AsyncClient):
     resp = await client.delete("/api/agents/00000000-0000-0000-0000-000000000000")
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_update_agent_not_found(client: AsyncClient):
+    resp = await client.put(
+        "/api/agents/00000000-0000-0000-0000-000000000000",
+        json=AGENT_PAYLOAD,
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_list_agents_pagination(client: AsyncClient):
+    for i in range(5):
+        await client.post("/api/agents", json={**AGENT_PAYLOAD, "name": f"A{i}"})
+    resp = await client.get("/api/agents?page=2&limit=2")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total"] == 5
+    assert len(data["items"]) == 2
