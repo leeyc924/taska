@@ -13,6 +13,8 @@ from app.models import (
     ExecutionStatus,
     Step,
 )
+from app.models.workflow import Workflow
+from app.models.task import Task, TaskStatus
 from app.schemas.execution import (
     WorkflowRunResponse,
     StepExecutionResponse,
@@ -128,6 +130,17 @@ async def pause_run(
             status_code=409, detail="Run is not in running state"
         )
     engine.request_pause(str(run_id))
+
+    # Sync task status
+    workflow = await session.get(Workflow, run.workflow_id)
+    if workflow:
+        task = await session.get(Task, workflow.task_id)
+        if task:
+            task.status = TaskStatus.paused
+            task.updated_at = datetime.now(timezone.utc)
+            session.add(task)
+            await session.commit()
+
     return {"status": "pause_requested"}
 
 
@@ -145,6 +158,17 @@ async def resume_run(
             status_code=409, detail="Run is not in paused state"
         )
     engine.request_resume(str(run_id))
+
+    # Sync task status
+    workflow = await session.get(Workflow, run.workflow_id)
+    if workflow:
+        task = await session.get(Task, workflow.task_id)
+        if task:
+            task.status = TaskStatus.running
+            task.updated_at = datetime.now(timezone.utc)
+            session.add(task)
+            await session.commit()
+
     return {"status": "resume_requested"}
 
 
