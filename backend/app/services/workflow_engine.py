@@ -20,16 +20,21 @@ from app.models import (
 from app.services.agent_runner import AgentRunner
 from app.services.context_manager import ContextManager
 from app.services.connection_manager import manager as ws_manager
+from app.services.langfuse_client import LangfuseClient
 
 
 class WorkflowEngine:
     """Orchestrates sequential pipeline execution."""
 
     def __init__(
-        self, session_factory, agent_runner: AgentRunner | None = None
+        self,
+        session_factory,
+        agent_runner: AgentRunner | None = None,
+        langfuse_client: LangfuseClient | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.agent_runner = agent_runner or AgentRunner()
+        self.langfuse = langfuse_client or LangfuseClient()
         self._pause_flags: dict[str, bool] = {}
         self._stop_flags: dict[str, bool] = {}
 
@@ -67,6 +72,7 @@ class WorkflowEngine:
             session.add_all([run, task])
             await session.commit()
 
+        trace_id = self.langfuse.create_trace(run_id_str, task.title)
         context = run.context or ContextManager.initialize(task.description or "")
 
         for step in steps:
@@ -104,6 +110,11 @@ class WorkflowEngine:
                 },
             )
 
+            span = self.langfuse.create_span(
+                trace_id or "", f"step-{step.order}", agent.name
+            )
+            span_id = getattr(span, "id", None) if span else None
+
             try:
                 timeout = step.timeout_ms or agent.default_timeout_ms
                 agent_result = await self.agent_runner.run(
@@ -126,6 +137,19 @@ class WorkflowEngine:
                         },
                     ),
                 )
+
+                if trace_id:
+                    self.langfuse.log_generation(
+                        trace_id=trace_id,
+                        span_id=span_id,
+                        model=agent_result.model,
+                        input_text=str(context),
+                        output_text=agent_result.output_text,
+                        usage={
+                            "input_tokens": agent_result.input_tokens,
+                            "output_tokens": agent_result.output_tokens,
+                        },
+                    )
 
                 context = ContextManager.append_step_result(
                     context,
@@ -201,6 +225,8 @@ class WorkflowEngine:
 
             session.add_all([run, task_obj])
             await session.commit()
+
+        self.langfuse.flush()
 
     async def _handle_stop(
         self,
