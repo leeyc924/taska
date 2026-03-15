@@ -21,6 +21,7 @@ from app.services.agent_runner import AgentRunner
 from app.services.context_manager import ContextManager
 from app.services.connection_manager import manager as ws_manager
 from app.services.langfuse_client import LangfuseClient
+from app.utils.file_store import FileStore
 
 
 class WorkflowEngine:
@@ -35,6 +36,7 @@ class WorkflowEngine:
         self.session_factory = session_factory
         self.agent_runner = agent_runner or AgentRunner()
         self.langfuse = langfuse_client or LangfuseClient()
+        self.file_store = FileStore()
         self._pause_flags: dict[str, bool] = {}
         self._stop_flags: dict[str, bool] = {}
 
@@ -79,7 +81,11 @@ class WorkflowEngine:
             step_id_str = str(step.id)
 
             if self._stop_flags.get(run_id_str):
-                await self._handle_stop(workflow_run_id, step, context)
+                await self._handle_stop(
+                    workflow_run_id, step, context,
+                    project_id=str(workflow.task_id),
+                    task_id=str(task.id),
+                )
                 return
 
             if self._pause_flags.get(run_id_str):
@@ -188,6 +194,19 @@ class WorkflowEngine:
                     },
                 )
 
+                # Check pause/stop flags after each Claude API response
+                if self._stop_flags.get(run_id_str):
+                    await self._handle_stop(
+                        workflow_run_id, step, context,
+                        project_id=str(workflow.task_id),
+                        task_id=str(task.id),
+                    )
+                    return
+
+                if self._pause_flags.get(run_id_str):
+                    await self._handle_pause(workflow_run_id, context)
+                    return
+
             except Exception as e:
                 async with self.session_factory() as session:
                     se = await session.get(StepExecution, se.id)
@@ -235,8 +254,20 @@ class WorkflowEngine:
         run_id: uuid.UUID,
         current_step: Step,
         context: dict[str, Any],
+        project_id: str = "",
+        task_id: str = "",
     ) -> None:
         run_id_str = str(run_id)
+
+        # Mark any in-progress artifacts as partial
+        await self.file_store.mark_partial_artifacts(
+            project_id=project_id,
+            task_id=task_id,
+            run_id=run_id_str,
+            step_id=str(current_step.id),
+            started_at_timestamp=datetime.now(timezone.utc).timestamp() - 3600,
+        )
+
         async with self.session_factory() as session:
             run = await session.get(WorkflowRun, run_id)
             run.status = RunStatus.failed
@@ -255,6 +286,7 @@ class WorkflowEngine:
             await session.commit()
 
         self._stop_flags.pop(run_id_str, None)
+        self.langfuse.flush()
 
     async def _handle_pause(
         self, run_id: uuid.UUID, context: dict[str, Any]
