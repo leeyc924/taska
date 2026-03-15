@@ -119,3 +119,15 @@ export function autoScoreExecution(
     method: "POST",
   });
 }
+
+export function pauseRun(runId: string): Promise<{ status: string }> {
+  return apiFetch<{ status: string }>(`/workflow-runs/${runId}/pause`, {
+    method: "POST",
+  });
+}
+
+export function resumeRun(runId: string): Promise<{ status: string }> {
+  return apiFetch<{ status: string }>(`/workflow-runs/${runId}/resume`, {
+    method: "POST",
+  });
+}

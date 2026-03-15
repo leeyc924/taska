@@ -12,6 +12,12 @@ export interface Project {
   running_count: number;
 }
 
+export interface WorkflowSummary {
+  workflow_id: string | null;
+  latest_run_id: string | null;
+  latest_run_status: RunStatus | null;
+}
+
 export interface Task {
   id: string;
   project_id: string;
@@ -20,6 +26,7 @@ export interface Task {
   status: TaskStatus;
   created_at: string;
   updated_at: string;
+  workflow_summary: WorkflowSummary;
 }
 
 export interface Agent {
