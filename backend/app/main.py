@@ -8,6 +8,9 @@ import app.models  # noqa: F401 — register all models with metadata
 from app.config import settings
 from app.database import init_db
 from app.routers import projects
+from app.routers.tasks import project_tasks_router, tasks_router
+from app.routers.agents import router as agents_router
+from app.routers.workflows import task_workflows_router, workflows_router
 
 
 @asynccontextmanager
@@ -28,6 +31,11 @@ app.add_middleware(
 )
 
 app.include_router(projects.router)
+app.include_router(project_tasks_router)
+app.include_router(tasks_router)
+app.include_router(agents_router)
+app.include_router(task_workflows_router)
+app.include_router(workflows_router)
 
 
 @app.get("/api/health")
