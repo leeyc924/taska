@@ -41,13 +41,13 @@ export function SkillCategoryGroup({
       </button>
 
       {isExpanded && (
-        <div className="border-t border-border divide-y divide-border">
+        <div className="border-t border-border max-h-60 overflow-y-auto">
           {skills.map((skill) => {
             const isChecked = selectedSkills.has(skill.id);
             return (
               <label
                 key={skill.id}
-                className="flex items-start gap-3 px-3 py-2 hover:bg-[#F8F9FA] cursor-pointer transition-colors"
+                className="flex items-start gap-3 px-3 py-1.5 hover:bg-[#F1F5F9] cursor-pointer transition-colors"
               >
                 <input
                   type="checkbox"
@@ -55,10 +55,10 @@ export function SkillCategoryGroup({
                   onChange={() => onToggleSkill(skill.id)}
                   className="mt-0.5 accent-primary cursor-pointer"
                 />
-                <div className="flex flex-col gap-0.5 min-w-0">
-                  <span className="text-sm text-text">{skill.name}</span>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-sm text-text leading-snug">{skill.name}</span>
                   {skill.description && (
-                    <span className="text-xs text-muted truncate">
+                    <span className="text-xs text-muted truncate leading-snug">
                       {skill.description}
                     </span>
                   )}
