@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { ChevronRight, AlertCircle } from "lucide-react";
 import { getTask } from "../../api/tasks";
 import { getTaskWorkflow, listWorkflowRuns } from "../../api/workflows";
@@ -8,16 +9,15 @@ import { PipelineView } from "../../components/pipeline/PipelineView";
 import { ControlButtons } from "../../components/monitoring/ControlButtons";
 import { LogStream } from "../../components/monitoring/LogStream";
 import { Badge } from "../../components/ui/Badge";
-import type { WsMessage } from "../../types";
+import { useAgentStream } from "../../hooks/useAgentStream";
 
 export const Route = createFileRoute("/tasks/$taskId")({
   component: TaskDetailPage,
 });
 
-const EMPTY_LOGS: WsMessage[] = [];
-
 function TaskDetailPage() {
   const { taskId } = Route.useParams();
+  const queryClient = useQueryClient();
 
   const { data: task, isLoading: taskLoading, error: taskError } = useQuery({
     queryKey: ["task", taskId],
@@ -45,6 +45,17 @@ function TaskDetailPage() {
 
   const latestRun = runs && runs.length > 0 ? runs[0] : undefined;
   const stepExecutions = latestRun?.step_executions ?? [];
+
+  // Connect to WebSocket only when there is an active running run
+  const activeRunId = latestRun?.status === "running" ? latestRun.id : null;
+  const agentStream = useAgentStream(activeRunId);
+
+  // Refetch run data when step status updates arrive via WebSocket
+  useEffect(() => {
+    if (agentStream.stepUpdates.length > 0 && workflow?.id) {
+      queryClient.invalidateQueries({ queryKey: ["workflow-runs", workflow.id] });
+    }
+  }, [agentStream.stepUpdates, workflow?.id, queryClient]);
 
   // Build agents map: id → name
   const agentsMap: Record<string, string> = {};
@@ -150,7 +161,7 @@ function TaskDetailPage() {
       {/* Log stream */}
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold text-text">Logs</h3>
-        <LogStream messages={EMPTY_LOGS} />
+        <LogStream messages={agentStream.messages} />
       </div>
     </div>
   );

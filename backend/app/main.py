@@ -11,6 +11,7 @@ from app.routers import projects
 from app.routers.tasks import project_tasks_router, tasks_router
 from app.routers.agents import router as agents_router
 from app.routers.workflows import task_workflows_router, workflows_router
+from app.routers import ws as ws_router
 
 
 @asynccontextmanager
@@ -36,6 +37,7 @@ app.include_router(tasks_router)
 app.include_router(agents_router)
 app.include_router(task_workflows_router)
 app.include_router(workflows_router)
+app.include_router(ws_router.router)
 
 
 @app.get("/api/health")
