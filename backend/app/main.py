@@ -21,6 +21,7 @@ from app.routers.context_library import router as context_library_router
 from app.routers.mcp_registry import registry_router as mcp_registry_router
 from app.routers.mcp_registry import servers_router as mcp_servers_router
 from app.routers.skills import router as skills_router
+from app.routers.sub_agents import router as sub_agents_router
 
 
 @asynccontextmanager
@@ -56,6 +57,7 @@ app.include_router(context_library_router)
 app.include_router(mcp_registry_router)
 app.include_router(mcp_servers_router)
 app.include_router(skills_router)
+app.include_router(sub_agents_router)
 
 
 @app.get("/api/health")

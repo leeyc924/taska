@@ -22,6 +22,7 @@ class Agent(SQLModel, table=True):
     default_timeout_ms: int = 300000
     prompt_name: str | None = None
     prompt_label: str | None = None
+    sub_agent_execution_mode: str = Field(default="autonomous")
     deleted_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

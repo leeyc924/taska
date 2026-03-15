@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { TagList } from "./TagList";
 import { McpServerList } from "./McpServerList";
 import { SkillChips } from "./SkillChips";
+import { SubAgentSection } from "./SubAgentSection";
 import { Button } from "../ui/Button";
-import type { Agent } from "../../types";
+import { listAgents } from "../../api/agents";
+import type { Agent, SubAgentConfig } from "../../types";
 
 const MODEL_OPTIONS = [
   { value: "auto", label: "Auto" },
@@ -26,6 +29,8 @@ export interface AgentFormData {
   tools: string[];
   prompt_name: string | null;
   prompt_label: string | null;
+  sub_agent_execution_mode: 'autonomous' | 'sequential' | 'parallel';
+  sub_agents: SubAgentConfig[];
 }
 
 function defaultFormData(): AgentFormData {
@@ -41,6 +46,8 @@ function defaultFormData(): AgentFormData {
     tools: [],
     prompt_name: null,
     prompt_label: null,
+    sub_agent_execution_mode: "autonomous",
+    sub_agents: [],
   };
 }
 
@@ -57,6 +64,8 @@ function agentToFormData(agent: Agent): AgentFormData {
     tools: agent.tools,
     prompt_name: agent.prompt_name,
     prompt_label: agent.prompt_label,
+    sub_agent_execution_mode: agent.sub_agent_execution_mode ?? "autonomous",
+    sub_agents: agent.sub_agents ?? [],
   };
 }
 
@@ -73,6 +82,16 @@ export function AgentForm({ initial, onSubmit, isPending = false }: AgentFormPro
   const [promptSource, setPromptSource] = useState<PromptSource>(
     form.prompt_name ? "langfuse" : "direct"
   );
+
+  const { data: allAgentsData } = useQuery({
+    queryKey: ["agents"],
+    queryFn: listAgents,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const parentAgentIds = (allAgentsData?.items ?? [])
+    .filter((agent) => (agent.sub_agents ?? []).some((sa) => sa.sub_agent_id === initial?.id))
+    .map((agent) => agent.id);
 
   function update<K extends keyof AgentFormData>(key: K, value: AgentFormData[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -240,6 +259,16 @@ export function AgentForm({ initial, onSubmit, isPending = false }: AgentFormPro
           <SkillChips
             skills={form.skills}
             onChange={(skills) => update("skills", skills)}
+          />
+
+          {/* SubAgents */}
+          <SubAgentSection
+            currentAgentId={initial?.id ?? ""}
+            subAgents={form.sub_agents}
+            executionMode={form.sub_agent_execution_mode}
+            parentAgentIds={parentAgentIds}
+            onSubAgentsChange={(subAgents) => update("sub_agents", subAgents)}
+            onExecutionModeChange={(mode) => update("sub_agent_execution_mode", mode)}
           />
 
           {/* Tools */}

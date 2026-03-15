@@ -13,6 +13,7 @@ export interface AgentCreateData {
   can_spawn_sub?: boolean;
   max_sub_agents?: number;
   default_timeout_ms?: number;
+  sub_agent_execution_mode?: 'autonomous' | 'sequential' | 'parallel';
 }
 
 export function listAgents(): Promise<PaginatedResponse<Agent>> {

@@ -1,8 +1,11 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal, TYPE_CHECKING
 
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from app.schemas.sub_agent import SubAgentResponse
 
 
 class AgentCreate(BaseModel):
@@ -19,6 +22,7 @@ class AgentCreate(BaseModel):
     default_timeout_ms: int = 300000
     prompt_name: str | None = None
     prompt_label: str | None = None
+    sub_agent_execution_mode: Literal["autonomous", "sequential", "parallel"] = "autonomous"
 
 
 class AgentUpdate(BaseModel):
@@ -35,6 +39,7 @@ class AgentUpdate(BaseModel):
     default_timeout_ms: int | None = None
     prompt_name: str | None = None
     prompt_label: str | None = None
+    sub_agent_execution_mode: Literal["autonomous", "sequential", "parallel"] | None = None
 
 
 class AgentResponse(BaseModel):
@@ -52,5 +57,7 @@ class AgentResponse(BaseModel):
     default_timeout_ms: int
     prompt_name: str | None
     prompt_label: str | None
+    sub_agent_execution_mode: Literal["autonomous", "sequential", "parallel"]
     created_at: datetime
     updated_at: datetime
+    sub_agents: list[Any] = []
