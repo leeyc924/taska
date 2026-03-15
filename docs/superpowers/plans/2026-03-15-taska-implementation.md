@@ -1979,3 +1979,542 @@ Expected: 80%+ coverage, all tests PASS
 ```bash
 git commit -m "fix: integration test fixes"
 ```
+
+---
+---
+
+## Phase 2: 고도화 기능
+
+> Phase 1 완료 후 진행. 각 task는 독립적으로 구현 가능하며, 우선순위 순서로 배치.
+
+## Chunk 8: Smart Model Routing
+
+### Task 32: Model Router Service
+
+**Files:**
+- Create: `backend/app/services/model_router.py`
+- Modify: `backend/app/models/agent.py` — model 필드에 `auto` 옵션 허용
+- Modify: `backend/app/services/agent_runner.py` — 라우터 연동
+- Create: `backend/tests/test_model_router.py`
+
+- [ ] **Step 1: Install RouteLLM**
+
+```bash
+cd /Users/leeyc/workspace/사이드/taska/backend
+uv add routellm
+```
+
+- [ ] **Step 2: Write failing test**
+
+```python
+# backend/tests/test_model_router.py
+import pytest
+from app.services.model_router import ModelRouter
+
+
+@pytest.mark.asyncio
+async def test_route_simple_prompt():
+    router = ModelRouter()
+    result = router.route("What is 2+2?")
+    assert result.model == "claude-haiku-4-5"
+    assert result.reason == "simple_prompt"
+
+
+@pytest.mark.asyncio
+async def test_route_complex_prompt():
+    router = ModelRouter()
+    result = router.route("Analyze the trade-offs between microservices and monolith architecture considering scalability, team structure, deployment complexity, and data consistency requirements.")
+    assert result.model in ["claude-sonnet-4-6", "claude-opus-4-6"]
+```
+
+- [ ] **Step 3: Implement ModelRouter**
+
+```python
+# backend/app/services/model_router.py
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class RoutingDecision:
+    model: str
+    reason: str
+
+
+class ModelRouter:
+    """Routes prompts to optimal model based on complexity."""
+
+    SIMPLE_THRESHOLD = 200  # tokens
+    COMPLEX_KEYWORDS = ["analyze", "compare", "design", "architect", "evaluate", "trade-off"]
+
+    def route(self, prompt: str) -> RoutingDecision:
+        word_count = len(prompt.split())
+        has_complex_keywords = any(kw in prompt.lower() for kw in self.COMPLEX_KEYWORDS)
+
+        if word_count < self.SIMPLE_THRESHOLD and not has_complex_keywords:
+            return RoutingDecision(model="claude-haiku-4-5", reason="simple_prompt")
+        elif has_complex_keywords or word_count > 500:
+            return RoutingDecision(model="claude-opus-4-6", reason="complex_reasoning")
+        else:
+            return RoutingDecision(model="claude-sonnet-4-6", reason="moderate_complexity")
+```
+
+- [ ] **Step 4: Integrate into AgentRunner** — When agent model is `auto`, call ModelRouter before Claude API call. Store decision in StepExecution metadata.
+
+- [ ] **Step 5: Add `routing_decision` JSON field to StepExecution model**
+
+- [ ] **Step 6: Run tests, verify PASS**
+
+- [ ] **Step 7: Commit**
+
+```bash
+git commit -m "feat: add smart model routing with auto model selection"
+```
+
+---
+
+### Task 33: Model Router UI
+
+**Files:**
+- Modify: `frontend/src/components/agent-builder/AgentForm.tsx` — model dropdown에 `auto` 추가
+- Modify: `frontend/src/components/pipeline/StepCard.tsx` — 라우팅 결정 표시
+
+- [ ] **Step 1: Add `auto (smart routing)` to model select options**
+
+- [ ] **Step 2: Show routing decision badge on StepCard** — "→ haiku (simple)" 같은 라벨
+
+- [ ] **Step 3: Commit**
+
+```bash
+git commit -m "feat: add auto model option and routing decision display"
+```
+
+---
+
+## Chunk 9: Prompt Versioning & A/B Testing
+
+### Task 34: Langfuse Prompt Integration
+
+**Files:**
+- Modify: `backend/app/models/agent.py` — `prompt_name`, `prompt_label` 필드 추가
+- Modify: `backend/app/services/langfuse_client.py` — 프롬프트 fetch 메서드 추가
+- Modify: `backend/app/services/agent_runner.py` — Langfuse 프롬프트 사용
+- Create: `backend/tests/test_prompt_versioning.py`
+
+- [ ] **Step 1: Add fields to Agent model**
+
+```python
+# Add to Agent model
+prompt_name: str | None = None    # Langfuse prompt name
+prompt_label: str | None = None   # Langfuse prompt label (prod, staging, test)
+```
+
+- [ ] **Step 2: Write failing test**
+
+```python
+@pytest.mark.asyncio
+async def test_agent_uses_langfuse_prompt():
+    """When prompt_name is set, AgentRunner fetches prompt from Langfuse."""
+    # Mock Langfuse to return versioned prompt
+    # Verify AgentRunner uses fetched prompt instead of system_prompt
+    pass
+```
+
+- [ ] **Step 3: Add `fetch_prompt(name, label)` to LangfuseClient** — Returns prompt text + version metadata
+
+- [ ] **Step 4: Update AgentRunner** — If `agent.prompt_name` is set, fetch from Langfuse. Fall back to `system_prompt` if Langfuse unavailable.
+
+- [ ] **Step 5: Run tests, verify PASS**
+
+- [ ] **Step 6: Commit**
+
+```bash
+git commit -m "feat: add Langfuse prompt versioning integration"
+```
+
+---
+
+### Task 35: Prompt Versioning UI
+
+**Files:**
+- Modify: `frontend/src/components/agent-builder/AgentForm.tsx` — prompt source toggle
+- Create: `frontend/src/components/agent-builder/PromptHistory.tsx`
+
+- [ ] **Step 1: Add "Prompt Source" toggle** — Direct (textarea) / Langfuse (name + label inputs)
+
+- [ ] **Step 2: Create PromptHistory component** — Fetches version history from Langfuse API, shows diff between versions
+
+- [ ] **Step 3: Add prompt version filter to Runs page** — Filter runs by prompt version, side-by-side metric comparison
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add prompt versioning UI with A/B comparison"
+```
+
+---
+
+## Chunk 10: AI Workflow Design
+
+### Task 36: Workflow Generation API
+
+**Files:**
+- Create: `backend/app/routers/workflow_generate.py`
+- Create: `backend/tests/test_workflow_generate.py`
+
+- [ ] **Step 1: Write failing test**
+
+```python
+@pytest.mark.asyncio
+async def test_generate_workflow(client: AsyncClient):
+    # Create some agents first
+    await client.post("/api/agents", json={"name": "Researcher", "system_prompt": "...", "model": "claude-sonnet-4-6"})
+    await client.post("/api/agents", json={"name": "Writer", "system_prompt": "...", "model": "claude-sonnet-4-6"})
+
+    resp = await client.post("/api/workflows/generate", json={
+        "task_description": "Research competitor pricing and write a comparison report"
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "steps" in data
+    assert len(data["steps"]) >= 2
+```
+
+- [ ] **Step 2: Implement generation endpoint** — Calls Claude with structured output:
+  - Input: task description + agent list + MCP servers
+  - Output: `{ steps: [{ agent_id, order, timeout_ms, rationale }] }`
+  - Uses `response_format` for guaranteed JSON schema
+
+- [ ] **Step 3: Run tests, verify PASS**
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add AI-powered workflow generation API"
+```
+
+---
+
+### Task 37: Workflow Generation UI
+
+**Files:**
+- Modify: `frontend/src/routes/tasks/$taskId.tsx` — "Generate Workflow" 버튼
+- Create: `frontend/src/components/pipeline/WorkflowPreview.tsx`
+
+- [ ] **Step 1: Add "Generate Workflow" button** — Visible when task has no workflow yet. Calls `/api/workflows/generate`.
+
+- [ ] **Step 2: Create WorkflowPreview** — Shows generated pipeline in editable preview mode. User can reorder steps, change agents, add/remove steps.
+
+- [ ] **Step 3: "Save Workflow" button** — Calls `POST /api/tasks/:taskId/workflow` with the finalized steps
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add AI workflow generation UI with preview"
+```
+
+---
+
+## Chunk 11: Replay & Debug
+
+### Task 38: Replay API
+
+**Files:**
+- Create: `backend/app/routers/replay.py`
+- Modify: `backend/app/routers/workflows.py` — run-from-step endpoint
+
+- [ ] **Step 1: Write failing test for run-from-step**
+
+```python
+@pytest.mark.asyncio
+async def test_run_from_step(client: AsyncClient):
+    # Setup: create completed workflow run with 3 steps
+    # Act: POST /api/workflows/:id/run-from-step with step_order=2
+    # Assert: new WorkflowRun created starting from step 2 with context snapshot
+    pass
+```
+
+- [ ] **Step 2: Implement `POST /api/workflows/:id/run-from-step`** — Takes `{ step_order: int, context_snapshot: JSON }`, creates new WorkflowRun that starts execution from the specified step.
+
+- [ ] **Step 3: Run tests, verify PASS**
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add run-from-step API for replay/debug"
+```
+
+---
+
+### Task 39: Replay UI
+
+**Files:**
+- Modify: `frontend/src/routes/tasks/$taskId.tsx` — replay mode toggle
+- Create: `frontend/src/components/pipeline/ReplayView.tsx`
+- Create: `frontend/src/components/pipeline/ContextDiffPanel.tsx`
+
+- [ ] **Step 1: Create ContextDiffPanel** — Shows JSON diff between input_context and output_context for a step
+
+- [ ] **Step 2: Create ReplayView** — Timeline slider, step-by-step navigation. Each step shows: context snapshot, agent prompt preview, output summary.
+
+- [ ] **Step 3: Add "Re-run from here" button** — Calls run-from-step API with current step's input_context
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add Replay UI with context diff and re-run"
+```
+
+---
+
+## Chunk 12: Agent Evaluation & Scoring
+
+### Task 40: Scoring API
+
+**Files:**
+- Modify: `backend/app/models/execution.py` — quality_score, score_source, score_details 필드
+- Create: `backend/app/routers/scoring.py`
+- Create: `backend/tests/test_scoring.py`
+
+- [ ] **Step 1: Add scoring fields to StepExecution model**
+
+```python
+quality_score: float | None = None
+score_source: str | None = None  # "manual" | "llm_judge"
+score_details: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
+```
+
+- [ ] **Step 2: Write failing tests**
+
+```python
+@pytest.mark.asyncio
+async def test_manual_score(client: AsyncClient):
+    # POST /api/step-executions/:id/score with { score: 0.85, source: "manual" }
+    pass
+
+@pytest.mark.asyncio
+async def test_auto_score(client: AsyncClient):
+    # POST /api/step-executions/:id/auto-score triggers LLM judge
+    pass
+```
+
+- [ ] **Step 3: Implement scoring router**
+  - `POST /api/step-executions/:id/score` — manual scoring
+  - `POST /api/step-executions/:id/auto-score` — Haiku로 자동 채점. 태스크 설명 대비 출력 품질 평가.
+
+- [ ] **Step 4: Run tests, verify PASS**
+
+- [ ] **Step 5: Commit**
+
+```bash
+git commit -m "feat: add agent scoring API (manual + LLM judge)"
+```
+
+---
+
+### Task 41: Scoring UI
+
+**Files:**
+- Modify: `frontend/src/components/pipeline/StepCard.tsx` — thumbs up/down + score display
+- Modify: `frontend/src/routes/agents/index.tsx` — agent effectiveness rating
+
+- [ ] **Step 1: Add thumbs up/down to StepCard** — Clicking sends manual score (up=1.0, down=0.0)
+
+- [ ] **Step 2: Add "Auto Score" button to StepCard** — Triggers `/auto-score`, shows result
+
+- [ ] **Step 3: Show average score on Agent list page** — Aggregate quality_score per agent
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add scoring UI with thumbs and agent effectiveness"
+```
+
+---
+
+## Chunk 13: Timeline Visualization
+
+### Task 42: Timeline View
+
+**Files:**
+- Create: `frontend/src/components/pipeline/TimelineView.tsx`
+- Create: `frontend/src/components/pipeline/CostWaterfall.tsx`
+- Modify: `frontend/src/routes/tasks/$taskId.tsx` — Pipeline/Timeline 탭 전환
+
+- [ ] **Step 1: Create TimelineView** — X축=시간, Y축=스텝. 각 StepExecution을 시간 바로 렌더링. 서브에이전트는 부모 아래 중첩. CSS Grid 기반.
+
+- [ ] **Step 2: Create CostWaterfall** — 스텝별 토큰 비용 스택 바 차트. input/output 토큰 분리 표시.
+
+- [ ] **Step 3: Add Pipeline/Timeline 탭 전환** to task detail page
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add Timeline view and Cost Waterfall chart"
+```
+
+---
+
+## Chunk 14: Agent Messaging & Context Library
+
+### Task 43: Inter-agent Message Passing
+
+**Files:**
+- Modify: `backend/app/services/context_manager.py` — messages 배열 관리
+- Modify: `backend/app/services/agent_runner.py` — 메시지 주입/발행
+
+- [ ] **Step 1: Extend ContextManager** — Add `post_message(from_step, to_step, type, content)` and `get_messages_for(step_id)` methods. Messages stored in `context.messages[]`.
+
+- [ ] **Step 2: Update AgentRunner** — Before running a step, inject targeted messages into the agent's prompt. After running, parse agent output for message directives.
+
+- [ ] **Step 3: Write tests for message posting and retrieval**
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add inter-agent message passing via shared context"
+```
+
+---
+
+### Task 44: Context Library
+
+**Files:**
+- Create: `backend/app/models/context_document.py`
+- Create: `backend/app/routers/context_library.py`
+- Create: `backend/tests/test_context_library.py`
+- Modify: `backend/app/models/workflow.py` — Step에 `context_document_ids` 추가
+
+- [ ] **Step 1: Create ContextDocument model**
+
+```python
+class ContextDocument(SQLModel, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    name: str
+    content: str
+    tags: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+```
+
+- [ ] **Step 2: Write CRUD tests**
+
+- [ ] **Step 3: Implement context_library router** — Full CRUD endpoints
+
+- [ ] **Step 4: Add `context_document_ids` to Step model** — When executing, append document contents to agent system prompt
+
+- [ ] **Step 5: Run tests, verify PASS**
+
+- [ ] **Step 6: Commit**
+
+```bash
+git commit -m "feat: add Context Library for cross-workflow knowledge sharing"
+```
+
+---
+
+### Task 45: Context Library UI
+
+**Files:**
+- Create: `frontend/src/routes/context-library.tsx`
+- Modify: `frontend/src/components/layout/Sidebar.tsx` — 네비게이션 추가
+- Modify: `frontend/src/components/pipeline/StepCard.tsx` — 참조 문서 표시
+
+- [ ] **Step 1: Create Context Library page** — List of documents, create/edit modal, tag filtering
+
+- [ ] **Step 2: Add document selector to workflow builder** — When configuring steps, select context documents to attach
+
+- [ ] **Step 3: Add sidebar nav link** — "Library" icon between Agents and Runs
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add Context Library UI with document management"
+```
+
+---
+
+## Chunk 15: MCP Registry Browser
+
+### Task 46: MCP Server Registry
+
+**Files:**
+- Create: `backend/app/models/mcp_server.py`
+- Create: `backend/app/routers/mcp_registry.py`
+- Create: `backend/tests/test_mcp_registry.py`
+
+- [ ] **Step 1: Create McpServer model**
+
+```python
+class McpServer(SQLModel, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    name: str
+    registry_id: str | None = None
+    config: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    installed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+```
+
+- [ ] **Step 2: Implement registry router**
+  - `GET /api/mcp-registry/search?q=keyword` — Proxy to MCP Registry REST API
+  - `POST /api/mcp-servers` — Install (save config locally)
+  - `GET /api/mcp-servers` — List installed servers
+  - `DELETE /api/mcp-servers/:id` — Uninstall
+
+- [ ] **Step 3: Write tests**
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add MCP server registry browser and local install"
+```
+
+---
+
+### Task 47: MCP Browser UI
+
+**Files:**
+- Modify: `frontend/src/components/agent-builder/McpServerList.tsx` — 검색 + 설치 패널
+- Modify: `frontend/src/components/pipeline/StepCard.tsx` — MCP 도구 목록 표시
+
+- [ ] **Step 1: Add "Browse Registry" button to McpServerList** — Opens search panel, shows results from MCP Registry API
+
+- [ ] **Step 2: One-click install** — Clicking a registry result saves it locally and adds to the agent
+
+- [ ] **Step 3: Show MCP tools on StepCard** — Small tool icons/tags per step
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat: add MCP Registry browser UI in Agent Builder"
+```
+
+---
+
+## Chunk 16: Phase 2 Integration Test
+
+### Task 48: Phase 2 Integration Test
+
+- [ ] **Step 1: Run full test suite**
+
+```bash
+cd /Users/leeyc/workspace/사이드/taska/backend
+uv run pytest --cov=app --cov-report=term-missing -v
+```
+
+Expected: 80%+ coverage
+
+- [ ] **Step 2: Manual E2E test — Phase 2 features**
+  1. Model routing: Create agent with `auto` model, run workflow, verify routing decision in step details
+  2. Prompt versioning: Create Langfuse prompt, assign to agent, run workflow, compare versions
+  3. AI workflow design: Enter task description, verify generated pipeline, adjust and save
+  4. Replay: Complete a workflow, enter replay mode, click "Re-run from step 2"
+  5. Scoring: Manual thumbs up/down, auto-score, check agent effectiveness rating
+  6. Timeline: View timeline visualization for a multi-step workflow
+  7. Messages: Run workflow with inter-agent messages, verify delivery
+  8. Context Library: Create document, attach to step, verify prompt includes content
+  9. MCP Registry: Search, install server, assign to agent
+
+- [ ] **Step 3: Commit any fixes**
+
+```bash
+git commit -m "fix: phase 2 integration test fixes"
+```

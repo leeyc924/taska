@@ -496,3 +496,201 @@ WebSocket 메시지 포맷:
 - Unit: 컴포넌트 (Vitest + Testing Library)
 - Integration: 화면 단위 (API mock)
 - E2E: 칸반 드래그, 워크플로우 실행 흐름 (Playwright)
+
+---
+
+## Phase 2: 고도화 기능
+
+Phase 1 (위 내용) 완료 후 추가하는 고급 기능들.
+
+### 1. 스마트 모델 라우팅
+
+Agent model 필드에 `auto` 옵션 추가. 프롬프트 복잡도를 분석하여 최적 모델을 자동 선택한다.
+
+**동작 방식:**
+- 프롬프트 길이, 구조, 추론 키워드 유무를 기반으로 복잡도 분류 (simple/medium/complex)
+- simple → Haiku, medium → Sonnet, complex → Opus
+- RouteLLM 라이브러리 활용 (pip install routellm)
+- 라우팅 결정을 StepExecution metadata에 기록하여 비용 vs 품질 추적
+
+**데이터 모델 추가:**
+
+| Entity | Field | Type | Description |
+|--------|-------|------|-------------|
+| StepExecution | routing_decision | JSON (nullable) | `{ requested: "auto", routed_to: "claude-haiku-4-5", reason: "simple_prompt" }` |
+
+**Agent Builder 변경:**
+- Model 선택 드롭다운에 `auto (smart routing)` 옵션 추가
+- 라우팅 결정 이력을 Runs 상세에서 확인 가능
+
+### 2. 프롬프트 버전 관리 + A/B 테스트
+
+Agent의 system_prompt를 Langfuse Prompt Management와 연동. 프롬프트 버전 관리, 비교, 롤백을 지원한다.
+
+**동작 방식:**
+- Agent에 `prompt_name` + `prompt_label` 필드 추가 (기존 `system_prompt` 대신 또는 병행)
+- Langfuse에서 프롬프트를 이름으로 가져오고, label로 A/B 분기 (e.g., `prod-a`, `prod-b`)
+- 모든 trace에 프롬프트 버전이 자동 태깅됨
+- Runs 페이지에서 프롬프트 버전별 메트릭 비교 (토큰, 비용, 레이턴시, 품질 스코어)
+
+**데이터 모델 추가:**
+
+| Entity | Field | Type | Description |
+|--------|-------|------|-------------|
+| Agent | prompt_name | str (nullable) | Langfuse 프롬프트 이름. null이면 system_prompt 직접 사용 |
+| Agent | prompt_label | str (nullable) | Langfuse 프롬프트 라벨 (prod, staging, test 등) |
+
+**UI 변경:**
+- Agent Builder에 "Prompt Source" 토글: Direct (직접 입력) / Langfuse (이름+라벨)
+- Agent Builder에 "Prompt History" 탭 추가 (버전 diff 표시)
+- Runs 페이지에 프롬프트 버전 필터 + 비교 뷰
+
+### 3. AI 워크플로우 자동 설계
+
+태스크 설명만 입력하면 Claude가 최적 워크플로우를 자동 생성한다.
+
+**동작 방식:**
+1. 사용자가 태스크 설명 입력 (예: "경쟁사 가격 조사 후 비교 보고서 작성")
+2. Claude API 호출 — 컨텍스트로 기존 Agent 목록 + MCP 서버 목록 전달
+3. Claude가 Step 배열을 structured output으로 반환 (`agent_id`, `order`, `timeout_ms`)
+4. 생성된 파이프라인을 미리보기 모드로 표시
+5. 사용자가 수정 후 저장
+
+**API:**
+- `POST /api/workflows/generate` — `{ task_description: str }` → `{ steps: StepCreate[] }`
+
+**UI:**
+- Task Detail에 "Generate Workflow" 버튼 추가
+- 생성된 파이프라인을 PipelineView로 미리보기
+- 각 스텝을 수정/삭제/추가한 후 "Save Workflow" 클릭
+
+### 4. Replay & 디버그
+
+완료된 WorkflowRun을 step-by-step 재생. 각 시점의 컨텍스트, 프롬프트, 응답을 확인하고, 특정 스텝부터 다시 실행할 수 있다.
+
+**동작 방식:**
+- Runs 상세 페이지에 "Replay" 모드 토글
+- 타임라인 슬라이더로 스텝을 순서대로 탐색
+- 각 스텝에서 표시: `input_context` → 에이전트 프롬프트 → 응답 → `output_context` diff
+- Langfuse trace 링크로 전체 프롬프트/응답 확인
+- "Re-run from here" 버튼: 선택한 스텝의 `input_context` 스냅샷을 초기 컨텍스트로 새 WorkflowRun 생성
+
+**API:**
+- `POST /api/workflows/:id/run-from-step` — `{ step_order: int, context_snapshot: JSON }` → 새 WorkflowRun
+
+**UI:**
+- Pipeline 뷰에 Replay 모드 토글
+- 스텝 클릭 시 컨텍스트 diff 패널 표시
+- "Re-run from here" 버튼
+
+### 5. 에이전트 평가 & 스코어링
+
+에이전트 출력의 품질을 자동/수동으로 평가. 에이전트별 효과성을 추적한다.
+
+**동작 방식:**
+- **수동 평가**: Pipeline 뷰에서 각 스텝 결과에 thumbs up/down
+- **자동 평가**: LLM-as-judge — Haiku로 출력을 태스크 설명 대비 채점 (relevance, accuracy, completeness)
+- 스코어를 StepExecution에 기록
+- Agent 목록 페이지에서 에이전트별 평균 스코어 표시
+- 모델 라우팅의 임계값 조정에 스코어 활용
+
+**데이터 모델 추가:**
+
+| Entity | Field | Type | Description |
+|--------|-------|------|-------------|
+| StepExecution | quality_score | float (nullable) | 0.0 ~ 1.0 품질 스코어 |
+| StepExecution | score_source | str (nullable) | "manual" / "llm_judge" |
+| StepExecution | score_details | JSON (nullable) | `{ relevance: 0.9, accuracy: 0.8, completeness: 0.85 }` |
+
+**API:**
+- `POST /api/step-executions/:id/score` — `{ score: float, source: str, details: JSON }`
+- `POST /api/step-executions/:id/auto-score` — LLM-as-judge 자동 채점 트리거
+
+### 6. 타임라인 시각화
+
+Pipeline 가로 뷰 옆에 시간축 기반 시각화 추가. 각 스텝의 소요 시간, 병목 구간을 한눈에 파악한다.
+
+**동작 방식:**
+- WorkflowRun 상세에 "Timeline" 탭 추가
+- 각 StepExecution을 시간축 위의 바(bar)로 표시
+- 서브에이전트는 부모 바 아래 중첩 표시
+- 바 색상: 상태별 (done=green, running=indigo, failed=red)
+- 바 위 호버 시 토큰 사용량, 비용 표시
+- CSS Grid 또는 vis-timeline 라이브러리 활용
+
+**UI:**
+- Task Detail 페이지에 Pipeline / Timeline 탭 전환
+- Timeline 뷰: X축=시간, Y축=스텝 (수직 스택)
+- 코스트 워터폴 차트: 스텝별 토큰 비용 스택 바
+
+### 7. 에이전트 간 메시지 패싱
+
+공유 컨텍스트에 구조화된 메시지 큐를 추가하여 step 간 타겟 메시지를 전달한다.
+
+**동작 방식:**
+- 공유 컨텍스트에 `messages` 배열 추가
+- 각 에이전트는 메시지를 발행할 수 있음: `{ from: "step_1", to: "step_3", type: "attention", content: "..." }`
+- 다음 스텝의 에이전트 프롬프트에 자신에게 전달된 메시지를 자동 삽입
+- `to: "*"` 로 브로드캐스트 가능
+
+**컨텍스트 확장:**
+```json
+{
+  "messages": [
+    { "from": "step_1", "to": "step_3", "type": "attention", "content": "auth 모듈 우선순위 높음" },
+    { "from": "step_2", "to": "*", "type": "info", "content": "entity 수가 예상보다 많음" }
+  ]
+}
+```
+
+### 8. MCP Registry 브라우저
+
+Agent Builder에 MCP Registry 검색 패널 추가. 5,800+ 서버 중 필요한 것을 검색/설치한다.
+
+**동작 방식:**
+- MCP Registry REST API로 서버 검색 (키워드, 카테고리)
+- 검색 결과에서 서버 선택 시 Agent의 `mcp_servers`에 추가
+- 로컬에 설치된 MCP 서버 목록을 별도 SQLite 테이블로 관리
+- Pipeline 뷰의 StepCard에 해당 에이전트의 MCP 도구 목록 표시
+
+**데이터 모델 추가:**
+
+| Entity | Field | Type | Description |
+|--------|-------|------|-------------|
+| McpServer (신규) | id | UUID | PK |
+| McpServer | name | str | 서버 이름 |
+| McpServer | registry_id | str (nullable) | MCP Registry 식별자 |
+| McpServer | config | JSON | 서버 설정 (command, args, env 등) |
+| McpServer | installed_at | datetime | 설치 시각 |
+
+### 9. 컨텍스트 라이브러리
+
+워크플로우 간 공유 지식 저장소. 개인 RAG 스토어 역할을 한다.
+
+**동작 방식:**
+- 이름 붙인 컨텍스트 문서를 저장 (예: "프로젝트 코딩 컨벤션", "API 설계 원칙")
+- 워크플로우 생성 시 참조할 컨텍스트 문서 선택 가능
+- 선택된 문서 내용이 각 에이전트의 시스템 프롬프트에 자동 append
+- 에이전트 실행 결과도 컨텍스트 라이브러리에 저장 가능 (학습된 지식 축적)
+
+**데이터 모델 추가:**
+
+| Entity | Field | Type | Description |
+|--------|-------|------|-------------|
+| ContextDocument (신규) | id | UUID | PK |
+| ContextDocument | name | str | 문서 이름 |
+| ContextDocument | content | str | 문서 내용 |
+| ContextDocument | tags | JSON | 태그 목록 |
+| ContextDocument | created_at | datetime | 생성 시각 |
+| ContextDocument | updated_at | datetime | 수정 시각 |
+
+**API:**
+- `GET /api/context-library` — 문서 목록
+- `POST /api/context-library` — 문서 생성
+- `GET /api/context-library/:id` — 문서 상세
+- `PUT /api/context-library/:id` — 문서 수정
+- `DELETE /api/context-library/:id` — 문서 삭제
+
+**Workflow 연동:**
+- Step에 `context_document_ids: UUID[]` 필드 추가
+- 해당 스텝의 에이전트 실행 시 선택된 문서 내용을 시스템 프롬프트에 포함
