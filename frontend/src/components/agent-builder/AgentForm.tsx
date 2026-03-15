@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { TagList } from "./TagList";
 import { McpServerList } from "./McpServerList";
+import { SkillChips } from "./SkillChips";
 import { Button } from "../ui/Button";
 import type { Agent } from "../../types";
 
@@ -236,11 +237,9 @@ export function AgentForm({ initial, onSubmit, isPending = false }: AgentFormPro
           />
 
           {/* Skills */}
-          <TagList
-            label="Skills"
-            tags={form.skills}
+          <SkillChips
+            skills={form.skills}
             onChange={(skills) => update("skills", skills)}
-            placeholder="e.g. web-search…"
           />
 
           {/* Tools */}
