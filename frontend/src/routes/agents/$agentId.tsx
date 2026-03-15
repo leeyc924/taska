@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { getAgent, updateAgent } from "../../api/agents";
+import { saveSubAgents } from "../../api/sub-agents";
 import { AgentForm } from "../../components/agent-builder/AgentForm";
 import type { AgentFormData } from "../../components/agent-builder/AgentForm";
 
@@ -20,8 +21,8 @@ function EditAgentPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: (data: AgentFormData) =>
-      updateAgent(agentId, {
+    mutationFn: async (data: AgentFormData) => {
+      await updateAgent(agentId, {
         name: data.name,
         model: data.model,
         system_prompt: data.system_prompt,
@@ -31,7 +32,11 @@ function EditAgentPage() {
         mcp_servers: data.mcp_servers,
         skills: data.skills,
         tools: data.tools,
-      }),
+        sub_agent_execution_mode: data.sub_agent_execution_mode,
+      });
+      const originalSubAgents = agent?.sub_agents ?? [];
+      await saveSubAgents(agentId, originalSubAgents, data.sub_agents);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["agents"] });
       queryClient.invalidateQueries({ queryKey: ["agent", agentId] });
