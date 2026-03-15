@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FolderOpen, CheckSquare, Play, Zap, ArrowRight } from "lucide-react";
 import { listProjects } from "../api/projects";
 import { listRuns } from "../api/workflows";
+import { getTokensToday } from "../api/stats";
 import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -90,12 +91,20 @@ function DashboardPage() {
     queryFn: () => listRuns({ limit: 10 }),
   });
 
+  const { data: statsData } = useQuery({
+    queryKey: ["stats", "tokens-today"],
+    queryFn: getTokensToday,
+  });
+
   const projects = projectsData?.items ?? [];
   const runs = runsData?.items ?? [];
 
   const totalProjects = projectsData?.total ?? 0;
   const activeTasks = projects.reduce((sum, p) => sum + p.task_count, 0);
   const runningNow = projects.reduce((sum, p) => sum + p.running_count, 0);
+  const tokensToday = statsData
+    ? (statsData.total_input_tokens + statsData.total_output_tokens).toLocaleString()
+    : "--";
   const recentRuns = runs.slice(0, 8);
 
   return (
@@ -125,7 +134,7 @@ function DashboardPage() {
         <StatCard
           icon={<Zap size={20} />}
           label="Tokens Today"
-          value="—"
+          value={tokensToday}
         />
       </div>
 
