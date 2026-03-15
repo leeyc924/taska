@@ -133,7 +133,7 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
     "sqlmodel>=0.0.22",
-    "aiosqlite>=0.20.0",
+    "aiosqlite>=0.20.0,<0.22.0",
     "anthropic>=0.40.0",
     "langfuse>=2.50.0",
     "pydantic-settings>=2.0.0",
@@ -146,6 +146,14 @@ dev = [
     "pytest-asyncio>=0.24.0",
     "httpx>=0.27.0",
 ]
+```
+
+```
+
+Add pytest config:
+```toml
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
 ```
 
 ```bash
@@ -179,13 +187,13 @@ settings = Settings()
 ```python
 # backend/app/database.py
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel import SQLModel
 
 from app.config import settings
 
 engine = create_async_engine(settings.database_url, echo=False)
-async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
 async def init_db() -> None:
@@ -209,6 +217,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import init_db
+import app.models  # noqa: F401 — ensure all tables are registered
 
 
 @asynccontextmanager
@@ -270,7 +279,7 @@ git commit -m "feat: initialize backend with FastAPI, SQLite, and config"
 import pytest
 from sqlmodel import SQLModel
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models import Project, Task, Agent, Workflow, Step, WorkflowRun, StepExecution
 
@@ -280,7 +289,7 @@ async def session():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     async with async_session() as s:
         yield s
 
@@ -731,7 +740,7 @@ class StepExecutionResponse(BaseModel):
     estimated_cost: float | None
     duration_ms: int | None
     error: str | None
-    started_at: datetime
+    started_at: datetime | None
     finished_at: datetime | None
 
 
@@ -768,8 +777,9 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import SQLModel
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+import app.models  # noqa: F401 — register all models with metadata
 from app.main import app
 from app.database import get_session
 
@@ -779,7 +789,7 @@ async def session():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
-    factory = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     async with factory() as s:
         yield s
     await engine.dispose()
@@ -1140,10 +1150,10 @@ npm install -D @tanstack/router-plugin @tanstack/router-devtools
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
 export default defineConfig({
-  plugins: [TanStackRouterVite(), react(), tailwindcss()],
+  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss()],
   server: {
     port: 5173,
     proxy: {
@@ -1894,8 +1904,13 @@ When STOP is triggered:
 
 ```python
 # In file_store.py
-async def mark_partial_artifacts(project_id, task_id, step_id, started_at):
+import asyncio
+
+async def mark_partial_artifacts(self, project_id, task_id, step_id, started_at):
     """Rename artifacts modified after started_at with _partial suffix."""
+    await asyncio.to_thread(self._mark_partial_sync, project_id, task_id, step_id, started_at)
+
+def _mark_partial_sync(self, project_id, task_id, step_id, started_at):
     step_dir = self.base_path / str(project_id) / str(task_id) / str(step_id)
     if not step_dir.exists():
         return
@@ -1997,14 +2012,7 @@ git commit -m "fix: integration test fixes"
 - Modify: `backend/app/services/agent_runner.py` — 라우터 연동
 - Create: `backend/tests/test_model_router.py`
 
-- [ ] **Step 1: Install RouteLLM**
-
-```bash
-cd /Users/leeyc/workspace/사이드/taska/backend
-uv add routellm
-```
-
-- [ ] **Step 2: Write failing test**
+- [ ] **Step 1: Write failing test** (custom heuristic router — no external dependency needed)
 
 ```python
 # backend/tests/test_model_router.py

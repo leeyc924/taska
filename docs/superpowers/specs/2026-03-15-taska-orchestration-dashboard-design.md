@@ -143,6 +143,7 @@ Workflow는 파이프라인 정의(템플릿), WorkflowRun은 실행 인스턴�
 | can_spawn_sub | bool | 서브에이전트 스폰 허용 여부 |
 | max_sub_agents | int | 최대 서브에이전트 수 |
 | default_timeout_ms | int | 기본 타임아웃 (ms, default: 300000 = 5분) |
+| deleted_at | datetime (nullable) | Soft delete 시각. null이면 활성. |
 | created_at | datetime | 생성 시각 |
 | updated_at | datetime | 수정 시각 |
 
@@ -212,11 +213,11 @@ Step 2 (order=2) 실행 (context 전달)
   "step_results": {
     "step_1": {
       "summary": "spec 문서 생성 완료",
-      "artifacts": ["artifacts/{project_id}/{task_id}/step_1/spec.md"]
+      "artifacts": ["artifacts/{project_id}/{task_id}/{run_id}/step_1/spec.md"]
     },
     "step_2": {
       "summary": "구현 계획 수립",
-      "artifacts": ["artifacts/{project_id}/{task_id}/step_2/plan.json"]
+      "artifacts": ["artifacts/{project_id}/{task_id}/{run_id}/step_2/plan.json"]
     }
   },
   "shared_data": {
@@ -472,15 +473,125 @@ WebSocket 메시지 포맷:
 
 ---
 
+## State Machine
+
+### Task Status Transitions
+
+```
+pending → running   (워크플로우 실행 시)
+running → paused    (WorkflowRun이 paused되면)
+running → done      (최신 WorkflowRun이 done이면)
+running → failed    (최신 WorkflowRun이 failed이면)
+paused → running    (WorkflowRun resume 시)
+paused → pending    (칸반 드래그)
+done → running      (워크플로우 재실행 시)
+failed → running    (워크플로우 재실행 시)
+pending ↔ paused    (칸반 드래그 — 사용자 직접 전환 가능)
+```
+
+Task.status는 최신 WorkflowRun의 상태를 반영한다. 새 run이 시작되면 Task도 running으로.
+
+### WorkflowRun Status Transitions
+
+```
+pending → running   (엔진이 첫 스텝 시작)
+running → paused    (PAUSE 액션)
+running → failed    (STOP 액션 또는 스텝 실패)
+running → done      (모든 스텝 완료)
+paused → running    (RESUME 액션)
+```
+
+### StepExecution Status Transitions
+
+```
+pending → running   (엔진이 해당 스텝 시작)
+running → done      (정상 완료)
+running → failed    (에러 또는 타임아웃)
+running → cancelled (STOP으로 인한 강제 종료)
+pending → cancelled (STOP 시 아직 시작 안 된 스텝)
+pending → skipped   (SKIP 액션)
+failed → running    (RETRY 액션, retry_count 증가)
+```
+
+---
+
+## Referential Integrity & Cascade Rules
+
+### DELETE 규칙
+
+| 대상 | 조건 | 동작 |
+|------|------|------|
+| Project 삭제 | 실행 중 WorkflowRun 있음 | 409 Conflict 반환. 먼저 STOP 필요. |
+| Project 삭제 | 실행 중 없음 | CASCADE: Tasks → Workflows → Steps → WorkflowRuns → StepExecutions + 아티팩트 파일 삭제 |
+| Task 삭제 | 실행 중 WorkflowRun 있음 | 409 Conflict |
+| Task 삭제 | 실행 중 없음 | CASCADE: Workflow → Steps → WorkflowRuns → StepExecutions |
+| Agent 삭제 | Step에서 참조 중 | SOFT DELETE: `deleted_at` 타임스탬프 설정. UI에서 숨김. 기존 Steps/Executions 유지. |
+| Workflow 삭제 | 실행 중 WorkflowRun 있음 | 409 Conflict |
+
+### Concurrency Rules
+
+- **동일 Workflow 동시 실행 금지**: `POST /api/workflows/:id/run`은 running WorkflowRun이 있으면 409 반환
+- **STOP + INJECT 동시**: STOP이 우선. STOP 처리 중 INJECT는 무시 (WorkflowRun이 이미 failed)
+- **아티팩트 경로 충돌 방지**: 경로를 `artifacts/{project_id}/{task_id}/{run_id}/{step_id}/`로 변경하여 run별 격리
+
+---
+
+## Context Lifecycle
+
+### 초기화
+
+`POST /api/workflows/:id/run` 호출 시 WorkflowRun 생성과 함께 context 초기화:
+
+```json
+{
+  "task_input": "<Task.description 복사>",
+  "step_results": {},
+  "shared_data": {},
+  "injected": [],
+  "messages": []
+}
+```
+
+### 스텝 실행 후
+
+```json
+{
+  "step_results": {
+    "<step.id>": {
+      "summary": "<에이전트 출력 요약>",
+      "artifacts": ["artifacts/.../output.md"]
+    }
+  }
+}
+```
+
+### INJECT 시
+
+`injected` 배열에 append. 실행 중인 에이전트의 다음 Claude API 응답 턴에 시스템 메시지로 주입.
+
+---
+
+## Edge Cases
+
+| 상황 | 동작 |
+|------|------|
+| Workflow에 0개 step | `POST /api/workflows/:id/run` 즉시 done (빈 context) |
+| 모든 step이 SKIP됨 | WorkflowRun status → done. context는 빈 step_results |
+| RETRY 중 workflow가 running이 아닌 경우 | failed 상태의 WorkflowRun만 RETRY 가능. running이면 409 |
+| PAUSE 중 서브에이전트 실행 중 | 서브에이전트 완료 대기 → 부모 스텝 완료 → paused |
+| `run_number` 생성 | `SELECT MAX(run_number) + 1 WHERE workflow_id = ?` (트랜잭션 내) |
+
+---
+
 ## Error Handling
 
 ### Agent Execution Errors
 - Claude API 오류 → StepExecution.error에 기록, Step status → failed
-- 타임아웃 → 설정된 시간 초과 시 프로세스 강제 종료
+- 타임아웃 → 설정된 시간 초과 시 asyncio task 취소
 - 서브에이전트 실패 → 부모 에이전트에 알림, 부모가 판단
 
 ### Workflow Level
-- Step 실패 시 워크플로우 전체 중단 (사용자가 RETRY 또는 SKIP 선택)
+- Step 실패 시 WorkflowRun 전체 중단 (사용자가 RETRY 또는 SKIP 선택)
 - INJECT로 컨텍스트 보정 후 재시도 가능
 
 ---
