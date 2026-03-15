@@ -40,7 +40,7 @@ export function updateTask(
   data: Partial<{ title: string; description: string; status: TaskStatus }>
 ): Promise<Task> {
   return apiFetch<Task>(`/tasks/${id}`, {
-    method: "PUT",
+    method: "PATCH",
     body: JSON.stringify(data),
   });
 }
