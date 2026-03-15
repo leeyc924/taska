@@ -1,10 +1,35 @@
 import asyncio
+import json
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
-from app.utils.claude_client import ClaudeClient
+from app.utils.claude_client import ClaudeClient, ClaudeResponse
 from app.utils.file_store import FileStore
+
+
+SPAWN_SUB_AGENT_TOOL = {
+    "name": "spawn_sub_agent",
+    "description": (
+        "Spawn a sub-agent to handle a specific sub-task. "
+        "The sub-agent runs with the given system prompt and task description."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "sub_task": {
+                "type": "string",
+                "description": "Description of the sub-task for the sub-agent",
+            },
+            "system_prompt": {
+                "type": "string",
+                "description": "System prompt for the sub-agent",
+            },
+        },
+        "required": ["sub_task"],
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -16,6 +41,7 @@ class AgentResult:
     output_tokens: int
     duration_ms: int
     model: str
+    sub_agent_results: list["AgentResult"] = ()  # type: ignore[assignment]
 
 
 class AgentRunner:
@@ -42,11 +68,149 @@ class AgentRunner:
         run_id: str,
         step_id: str,
         on_log: Callable[[str], Awaitable[None]] | None = None,
+        can_spawn_sub: bool = False,
+        max_sub_agents: int = 0,
     ) -> AgentResult:
         start = time.monotonic()
 
         if on_log:
             await on_log(f"Agent started -- model: {model}")
+
+        tools = [SPAWN_SUB_AGENT_TOOL] if can_spawn_sub else None
+        sub_agent_results: list[AgentResult] = []
+        total_input_tokens = 0
+        total_output_tokens = 0
+        spawned_count = 0
+
+        try:
+            response = await asyncio.wait_for(
+                self.claude_client.send_message(
+                    system_prompt=system_prompt,
+                    user_message=user_message,
+                    model=model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    tools=tools,
+                ),
+                timeout=timeout_ms / 1000,
+            )
+        except asyncio.TimeoutError:
+            duration_ms = int((time.monotonic() - start) * 1000)
+            raise TimeoutError(
+                f"Agent timed out after {duration_ms}ms"
+            ) from None
+
+        total_input_tokens += response.input_tokens
+        total_output_tokens += response.output_tokens
+
+        # Handle tool_use responses for sub-agent spawning
+        while response.tool_calls and can_spawn_sub:
+            tool_results = []
+            for tool_call in response.tool_calls:
+                if (
+                    tool_call["name"] == "spawn_sub_agent"
+                    and spawned_count < max_sub_agents
+                ):
+                    spawned_count += 1
+                    tool_input = tool_call["input"]
+                    sub_task = tool_input.get("sub_task", "")
+                    sub_prompt = tool_input.get(
+                        "system_prompt",
+                        "You are a helpful sub-agent. Complete the given task.",
+                    )
+
+                    if on_log:
+                        await on_log(
+                            f"Spawning sub-agent #{spawned_count}: {sub_task[:80]}"
+                        )
+
+                    sub_result = await self._run_sub_agent(
+                        system_prompt=sub_prompt,
+                        user_message=sub_task,
+                        model=model,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        timeout_ms=timeout_ms,
+                        on_log=on_log,
+                    )
+                    sub_agent_results.append(sub_result)
+                    total_input_tokens += sub_result.input_tokens
+                    total_output_tokens += sub_result.output_tokens
+
+                    tool_results.append({
+                        "tool_use_id": tool_call["id"],
+                        "content": sub_result.output_text[:2000],
+                    })
+                elif (
+                    tool_call["name"] == "spawn_sub_agent"
+                    and spawned_count >= max_sub_agents
+                ):
+                    tool_results.append({
+                        "tool_use_id": tool_call["id"],
+                        "content": f"Sub-agent limit reached ({max_sub_agents}). Cannot spawn more.",
+                    })
+                else:
+                    tool_results.append({
+                        "tool_use_id": tool_call["id"],
+                        "content": f"Unknown tool: {tool_call['name']}",
+                    })
+
+            # Send tool results back to continue the conversation
+            try:
+                response = await asyncio.wait_for(
+                    self.claude_client.send_tool_results(
+                        system_prompt=system_prompt,
+                        messages=response.messages,
+                        tool_results=tool_results,
+                        model=model,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        tools=tools,
+                    ),
+                    timeout=timeout_ms / 1000,
+                )
+            except asyncio.TimeoutError:
+                duration_ms = int((time.monotonic() - start) * 1000)
+                raise TimeoutError(
+                    f"Agent timed out after {duration_ms}ms"
+                ) from None
+
+            total_input_tokens += response.input_tokens
+            total_output_tokens += response.output_tokens
+
+        duration_ms = int((time.monotonic() - start) * 1000)
+
+        if on_log:
+            total_tokens = total_input_tokens + total_output_tokens
+            await on_log(
+                f"Agent completed -- {total_tokens} tokens, {duration_ms}ms"
+            )
+
+        summary = response.text[:200] + ("..." if len(response.text) > 200 else "")
+
+        return AgentResult(
+            output_text=response.text,
+            summary=summary,
+            artifacts=[],
+            input_tokens=total_input_tokens,
+            output_tokens=total_output_tokens,
+            duration_ms=duration_ms,
+            model=response.model,
+            sub_agent_results=sub_agent_results,
+        )
+
+    async def _run_sub_agent(
+        self,
+        system_prompt: str,
+        user_message: str,
+        model: str,
+        max_tokens: int,
+        temperature: float,
+        timeout_ms: int,
+        on_log: Callable[[str], Awaitable[None]] | None = None,
+    ) -> AgentResult:
+        """Run a sub-agent without further sub-spawning."""
+        start = time.monotonic()
 
         try:
             response = await asyncio.wait_for(
@@ -62,15 +226,16 @@ class AgentRunner:
         except asyncio.TimeoutError:
             duration_ms = int((time.monotonic() - start) * 1000)
             raise TimeoutError(
-                f"Agent timed out after {duration_ms}ms"
+                f"Sub-agent timed out after {duration_ms}ms"
             ) from None
 
         duration_ms = int((time.monotonic() - start) * 1000)
 
         if on_log:
-            total_tokens = response.input_tokens + response.output_tokens
             await on_log(
-                f"Agent completed -- {total_tokens} tokens, {duration_ms}ms"
+                f"Sub-agent completed -- "
+                f"{response.input_tokens + response.output_tokens} tokens, "
+                f"{duration_ms}ms"
             )
 
         summary = response.text[:200] + ("..." if len(response.text) > 200 else "")

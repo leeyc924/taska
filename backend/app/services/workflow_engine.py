@@ -136,6 +136,8 @@ class WorkflowEngine:
                             "timestamp": datetime.now(timezone.utc).isoformat(),
                         },
                     ),
+                    can_spawn_sub=agent.can_spawn_sub,
+                    max_sub_agents=agent.max_sub_agents,
                 )
 
                 if trace_id:
