@@ -8,6 +8,15 @@ import pytest
 from app.utils.claude_client import ClaudeClient, ClaudeResponse
 
 
+@pytest.fixture(autouse=True)
+def _mock_settings():
+    """Ensure settings has valid auth for all tests."""
+    with patch("app.utils.claude_client.settings") as mock_settings:
+        mock_settings.anthropic_auth_token = ""
+        mock_settings.anthropic_api_key = "test-api-key"
+        yield mock_settings
+
+
 def _make_text_block(text: str):
     return SimpleNamespace(type="text", text=text)
 
@@ -173,3 +182,26 @@ class TestParseResponse:
 
         assert result.text == "just text"
         assert result.tool_calls is None
+
+
+class TestClaudeClientAuth:
+    def test_prefers_auth_token_over_api_key(self, _mock_settings):
+        _mock_settings.anthropic_auth_token = "sk-ant-oat01-token"
+        _mock_settings.anthropic_api_key = "sk-ant-api03-key"
+        with patch("app.utils.claude_client.AsyncAnthropic") as mock_cls:
+            ClaudeClient()
+            mock_cls.assert_called_once_with(auth_token="sk-ant-oat01-token")
+
+    def test_falls_back_to_api_key(self, _mock_settings):
+        _mock_settings.anthropic_auth_token = ""
+        _mock_settings.anthropic_api_key = "sk-ant-api03-key"
+        with patch("app.utils.claude_client.AsyncAnthropic") as mock_cls:
+            ClaudeClient()
+            mock_cls.assert_called_once_with(api_key="sk-ant-api03-key")
+
+    def test_raises_when_no_auth(self, _mock_settings):
+        _mock_settings.anthropic_auth_token = ""
+        _mock_settings.anthropic_api_key = ""
+        with patch("app.utils.claude_client.AsyncAnthropic"):
+            with pytest.raises(ValueError, match="auth"):
+                ClaudeClient()

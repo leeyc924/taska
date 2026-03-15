@@ -20,3 +20,16 @@ export function updateSettings(
     body: JSON.stringify(data),
   });
 }
+
+export interface ConnectionTestResult {
+  success: boolean;
+  model?: string;
+  latency_ms?: number;
+  error?: string;
+}
+
+export function testConnection(): Promise<ConnectionTestResult> {
+  return apiFetch<ConnectionTestResult>("/settings/test-connection", {
+    method: "POST",
+  });
+}

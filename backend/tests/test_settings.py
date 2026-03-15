@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, AsyncMock, MagicMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -59,3 +59,55 @@ async def test_patch_preserves_existing_values(client, settings_file):
     data = resp.json()
     assert data["default_model"] == "custom-model"
     assert data["artifact_base_path"] == "/tmp/artifacts"
+
+
+class TestConnectionTest:
+    @pytest.mark.asyncio
+    async def test_connection_success(self, client, settings_file):
+        with patch("app.routers.settings.ClaudeClient") as mock_cls:
+            mock_instance = MagicMock()
+            mock_instance.send_message = AsyncMock(
+                return_value=MagicMock(
+                    text="ok",
+                    model="claude-haiku-4-5",
+                    input_tokens=5,
+                    output_tokens=3,
+                )
+            )
+            mock_cls.return_value = mock_instance
+
+            resp = await client.post("/api/settings/test-connection")
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["success"] is True
+        assert data["model"] == "claude-haiku-4-5"
+        assert "latency_ms" in data
+
+    @pytest.mark.asyncio
+    async def test_connection_no_auth(self, client, settings_file):
+        with patch("app.routers.settings.ClaudeClient") as mock_cls:
+            mock_cls.side_effect = ValueError("No Anthropic auth configured")
+
+            resp = await client.post("/api/settings/test-connection")
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["success"] is False
+        assert "auth" in data["error"]
+
+    @pytest.mark.asyncio
+    async def test_connection_api_error(self, client, settings_file):
+        with patch("app.routers.settings.ClaudeClient") as mock_cls:
+            mock_instance = MagicMock()
+            mock_instance.send_message = AsyncMock(
+                side_effect=Exception("API rate limit exceeded")
+            )
+            mock_cls.return_value = mock_instance
+
+            resp = await client.post("/api/settings/test-connection")
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["success"] is False
+        assert "rate limit" in data["error"]

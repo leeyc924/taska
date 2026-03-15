@@ -1,12 +1,17 @@
 # backend/tests/conftest.py
+import os
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import SQLModel
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 
-import app.models  # noqa: F401 — register all models with metadata
-from app.main import app
-from app.database import get_session
+# Ensure tests have a dummy API key so ClaudeClient can initialize
+os.environ.setdefault("ANTHROPIC_API_KEY", "test-key-for-tests")
+
+import app.models  # noqa: F401, E402 — register all models with metadata
+from app.main import app  # noqa: E402
+from app.database import get_session  # noqa: E402
 
 
 @pytest.fixture

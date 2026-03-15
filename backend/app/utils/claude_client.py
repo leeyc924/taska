@@ -18,7 +18,15 @@ class ClaudeResponse:
 
 class ClaudeClient:
     def __init__(self) -> None:
-        self._client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+        if settings.anthropic_auth_token:
+            self._client = AsyncAnthropic(auth_token=settings.anthropic_auth_token)
+        elif settings.anthropic_api_key:
+            self._client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+        else:
+            raise ValueError(
+                "No Anthropic auth configured. "
+                "Set ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY in .env"
+            )
 
     async def send_message(
         self,

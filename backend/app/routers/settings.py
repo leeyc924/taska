@@ -1,8 +1,11 @@
 import json
+import time
 from pathlib import Path
 
 from fastapi import APIRouter
 from pydantic import BaseModel
+
+from app.utils.claude_client import ClaudeClient
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -46,3 +49,29 @@ async def update_settings(body: SettingsUpdate):
     merged = {**current, **updates}
     _write(merged)
     return merged
+
+
+@router.post("/test-connection")
+async def test_connection():
+    try:
+        client = ClaudeClient()
+    except ValueError as e:
+        return {"success": False, "error": str(e)}
+
+    try:
+        start = time.monotonic()
+        result = await client.send_message(
+            system_prompt="Respond with just 'ok'.",
+            user_message="Hello",
+            model="claude-haiku-4-5",
+            max_tokens=16,
+            temperature=0.0,
+        )
+        latency_ms = int((time.monotonic() - start) * 1000)
+        return {
+            "success": True,
+            "model": result.model,
+            "latency_ms": latency_ms,
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}

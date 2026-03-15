@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { getSettings, updateSettings } from "../../api/settings";
-import type { AppSettings } from "../../api/settings";
+import { getSettings, updateSettings, testConnection } from "../../api/settings";
+import type { AppSettings, ConnectionTestResult } from "../../api/settings";
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 
@@ -54,6 +54,7 @@ function SettingsPage() {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Partial<AppSettings>>({});
   const [saved, setSaved] = useState(false);
+  const [connectionResult, setConnectionResult] = useState<ConnectionTestResult | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["settings"],
@@ -73,6 +74,12 @@ function SettingsPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     },
+  });
+
+  const connectionMutation = useMutation({
+    mutationFn: testConnection,
+    onSuccess: (result) => setConnectionResult(result),
+    onError: (err) => setConnectionResult({ success: false, error: err.message }),
   });
 
   function handleChange(key: keyof AppSettings, value: string) {
@@ -138,6 +145,36 @@ function SettingsPage() {
             )}
           </div>
         </form>
+      </Card>
+
+      <Card>
+        <div className="flex flex-col gap-4">
+          <div>
+            <h3 className="text-lg font-semibold text-text">API Connection</h3>
+            <p className="text-muted text-sm mt-1">
+              Test your Anthropic API connection (configured via .env)
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              onClick={() => connectionMutation.mutate()}
+              disabled={connectionMutation.isPending}
+            >
+              {connectionMutation.isPending ? "Testing..." : "Test Connection"}
+            </Button>
+            {connectionResult?.success && (
+              <span className="text-sm text-green-600">
+                Connected — {connectionResult.model} ({connectionResult.latency_ms}ms)
+              </span>
+            )}
+            {connectionResult?.success === false && (
+              <span className="text-sm text-error">
+                Failed: {connectionResult.error}
+              </span>
+            )}
+          </div>
+        </div>
       </Card>
     </div>
   );

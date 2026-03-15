@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     langfuse_secret_key: str = ""
     langfuse_host: str = "http://localhost:3000"
     anthropic_api_key: str = ""
+    anthropic_auth_token: str = ""
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
