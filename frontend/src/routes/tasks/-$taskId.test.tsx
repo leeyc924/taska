@@ -237,4 +237,94 @@ describe("TaskDetailPage", () => {
 
     await waitFor(() => expect(mockAddToast).toHaveBeenCalledWith("error", "워크플로우 수정에 실패했습니다"));
   });
+
+  it("switches to Timeline tab", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => screen.getByText("Timeline"));
+    await user.click(screen.getByText("Timeline"));
+    await waitFor(() => expect(screen.getByTestId("timeline-view")).toBeInTheDocument());
+  });
+
+  it("switches to Cost tab", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => screen.getByText("Cost"));
+    await user.click(screen.getByText("Cost"));
+    await waitFor(() => expect(screen.getByTestId("cost-view")).toBeInTheDocument());
+  });
+
+  it("shows no workflow configured when workflow loading fails", async () => {
+    mockGetTaskWorkflow.mockRejectedValue(new Error("Not found"));
+    renderPage();
+    await waitFor(() => expect(screen.getByText("No workflow configured.")).toBeInTheDocument());
+  });
+
+  it("calls generateWorkflow then createWorkflow on AI generate", async () => {
+    mockGetTaskWorkflow.mockRejectedValue(new Error("Not found"));
+    mockGenerateWorkflow.mockResolvedValue({
+      steps: [{ agent_id: "a1", order: 1, rationale: "test" }],
+    });
+    mockCreateWorkflow.mockResolvedValue(workflow);
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() => screen.getByText(/AI 추천 생성/));
+    await user.click(screen.getByText(/AI 추천 생성/));
+
+    await waitFor(() => expect(mockGenerateWorkflow).toHaveBeenCalledWith("Refactor auth middleware"));
+    await waitFor(() => expect(mockCreateWorkflow).toHaveBeenCalled());
+  });
+
+  it("shows toast on generate workflow error", async () => {
+    mockGetTaskWorkflow.mockRejectedValue(new Error("Not found"));
+    mockGenerateWorkflow.mockRejectedValue(new Error("AI error"));
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() => screen.getByText(/AI 추천 생성/));
+    await user.click(screen.getByText(/AI 추천 생성/));
+
+    await waitFor(() => expect(mockAddToast).toHaveBeenCalledWith("error", "워크플로우 생성에 실패했습니다"));
+  });
+
+  it("adds agent to workflow via dropdown", async () => {
+    mockUpdateWorkflow.mockResolvedValue(workflow);
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() => screen.getByRole("combobox"));
+    await user.selectOptions(screen.getByRole("combobox"), "a2");
+    await user.click(screen.getByRole("button", { name: /추가/ }));
+
+    await waitFor(() => expect(mockUpdateWorkflow).toHaveBeenCalledWith("w1", {
+      steps: [
+        { agent_id: "a1", order: 1 },
+        { agent_id: "a2", order: 2 },
+        { agent_id: "a2", order: 3 },
+      ],
+    }));
+  });
+
+  it("renders control buttons when there is a run", async () => {
+    mockListWorkflowRuns.mockResolvedValue([
+      { id: "r1", workflow_id: "w1", run_number: 1, status: "running",
+        context: {}, created_at: "", started_at: "", finished_at: null, step_executions: [] },
+    ]);
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId("control-buttons")).toBeInTheDocument());
+  });
+
+  it("shows run number when there is a run", async () => {
+    mockListWorkflowRuns.mockResolvedValue([
+      { id: "r1", workflow_id: "w1", run_number: 3, status: "done",
+        context: {}, created_at: "", started_at: "", finished_at: "", step_executions: [] },
+    ]);
+    renderPage();
+    await waitFor(() => {
+      const spans = document.querySelectorAll("span.text-xs.text-muted");
+      const runSpan = Array.from(spans).find((s) => s.textContent?.includes("Run #3"));
+      expect(runSpan).toBeTruthy();
+    });
+  });
 });
