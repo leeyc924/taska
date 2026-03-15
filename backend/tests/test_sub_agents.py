@@ -1,6 +1,42 @@
 import pytest
 from httpx import AsyncClient
 
+from app.services.agent_runner import AgentRunner
+
+
+class TestAgentRunnerSubAgentPrompt:
+    def test_build_sub_agent_prompt_with_configs(self):
+        configs = [
+            {
+                "name": "researcher",
+                "description": "Research agent",
+                "max_calls": 5,
+                "timeout_seconds": 120,
+                "condition": "when research is needed",
+            },
+            {
+                "name": "coder",
+                "description": "Code writing agent",
+                "max_calls": 10,
+                "timeout_seconds": 300,
+                "condition": None,
+            },
+        ]
+        result = AgentRunner.build_sub_agent_prompt(configs)
+        assert "## Available SubAgents" in result
+        assert "**researcher**" in result
+        assert "max 5 calls" in result
+        assert "timeout 120s" in result
+        assert 'Condition for "researcher"' in result
+        assert "**coder**" in result
+        assert "when research is needed" in result
+        # coder has no condition, should not appear in conditions
+        assert 'Condition for "coder"' not in result
+
+    def test_build_sub_agent_prompt_empty(self):
+        result = AgentRunner.build_sub_agent_prompt([])
+        assert result == ""
+
 
 @pytest.fixture
 async def parent_agent(client: AsyncClient) -> dict:

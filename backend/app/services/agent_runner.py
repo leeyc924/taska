@@ -62,6 +62,35 @@ class AgentRunner:
         self.model_router = model_router or ModelRouter()
         self.langfuse = langfuse_client or LangfuseClient()
 
+    @staticmethod
+    def build_sub_agent_prompt(sub_agent_configs: list[dict]) -> str:
+        if not sub_agent_configs:
+            return ""
+
+        lines = [
+            "\n## Available SubAgents\n",
+            "You can dispatch the following subagents using the Agent tool:\n",
+        ]
+        conditions = []
+        for cfg in sub_agent_configs:
+            name = cfg["name"]
+            desc = cfg.get("description", "")
+            max_c = cfg["max_calls"]
+            timeout = cfg["timeout_seconds"]
+            lines.append(
+                f"- **{name}** (max {max_c} calls, timeout {timeout}s): {desc}"
+            )
+            if cfg.get("condition"):
+                conditions.append(
+                    f'Condition for "{name}": "{cfg["condition"]}"'
+                )
+
+        if conditions:
+            lines.append("")
+            lines.extend(conditions)
+
+        return "\n".join(lines)
+
     async def run(
         self,
         system_prompt: str,
@@ -79,6 +108,8 @@ class AgentRunner:
         max_sub_agents: int = 0,
         prompt_name: str | None = None,
         prompt_label: str | None = None,
+        registered_sub_agents: list[dict] | None = None,
+        sub_agent_execution_mode: str = "autonomous",
     ) -> AgentResult:
         start = time.monotonic()
 
@@ -97,6 +128,30 @@ class AgentRunner:
             if routing.reason != "explicit_model":
                 label += f" (auto: {routing.reason})"
             await on_log(label)
+
+        # Run registered sub-agents (sequential/parallel)
+        sub_results_text = ""
+        if registered_sub_agents and sub_agent_execution_mode in ("sequential", "parallel"):
+            sub_results_text = await self._run_registered_sub_agents(
+                registered_sub_agents, sub_agent_execution_mode,
+                project_id=project_id, task_id=task_id,
+                run_id=run_id, step_id=step_id, on_log=on_log,
+            )
+            resolved_prompt = resolved_prompt + "\n" + sub_results_text
+
+        # Inject autonomous sub-agent info into prompt
+        if registered_sub_agents and sub_agent_execution_mode == "autonomous":
+            sub_configs = [
+                {
+                    "name": sa["name"],
+                    "description": sa.get("description", ""),
+                    "max_calls": sa["max_calls"],
+                    "timeout_seconds": sa["timeout_seconds"],
+                    "condition": sa.get("condition"),
+                }
+                for sa in registered_sub_agents
+            ]
+            resolved_prompt = resolved_prompt + self.build_sub_agent_prompt(sub_configs)
 
         tools = [SPAWN_SUB_AGENT_TOOL] if can_spawn_sub else None
         sub_agent_results: list[AgentResult] = []
@@ -221,6 +276,44 @@ class AgentRunner:
             routing_decision=routing if routing.reason != "explicit_model" else None,
             sub_agent_results=sub_agent_results,
         )
+
+    async def _run_registered_sub_agents(
+        self,
+        sub_agents: list[dict],
+        mode: str,
+        **kwargs,
+    ) -> str:
+        results = []
+
+        async def run_one(sa: dict) -> str:
+            try:
+                result = await asyncio.wait_for(
+                    self._run_sub_agent(
+                        system_prompt=sa["system_prompt"],
+                        user_message=sa.get("task", "Execute your role."),
+                        model=sa["model"],
+                        max_tokens=sa.get("max_tokens", 4096),
+                        temperature=sa.get("temperature", 0.7),
+                        timeout_ms=sa["timeout_seconds"] * 1000,
+                        on_log=kwargs.get("on_log"),
+                    ),
+                    timeout=sa["timeout_seconds"],
+                )
+                output = result.output_text[:2000]
+                return f"### {sa['name']} [SUCCESS]\n{output}"
+            except asyncio.TimeoutError:
+                return f"### {sa['name']} [FAILED]\nError: Timeout after {sa['timeout_seconds']}s"
+            except Exception as e:
+                return f"### {sa['name']} [FAILED]\nError: {str(e)[:500]}"
+
+        if mode == "sequential":
+            for sa in sorted(sub_agents, key=lambda x: x.get("priority", 0)):
+                results.append(await run_one(sa))
+        else:  # parallel
+            tasks = [run_one(sa) for sa in sub_agents]
+            results = list(await asyncio.gather(*tasks))
+
+        return "## SubAgent Results\n\n" + "\n\n".join(results)
 
     async def _run_sub_agent(
         self,
