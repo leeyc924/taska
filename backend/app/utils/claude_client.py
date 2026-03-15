@@ -1,9 +1,8 @@
+import asyncio
+import json
+import shutil
 from dataclasses import dataclass
 from typing import Any
-
-from anthropic import AsyncAnthropic
-
-from app.config import settings
 
 
 @dataclass(frozen=True)
@@ -17,15 +16,14 @@ class ClaudeResponse:
 
 
 class ClaudeClient:
+    """Calls Claude via the `claude` CLI subprocess (uses setup-token auth)."""
+
     def __init__(self) -> None:
-        if settings.anthropic_auth_token:
-            self._client = AsyncAnthropic(auth_token=settings.anthropic_auth_token)
-        elif settings.anthropic_api_key:
-            self._client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-        else:
+        self._claude_path = shutil.which("claude")
+        if not self._claude_path:
             raise ValueError(
-                "No Anthropic auth configured. "
-                "Set ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY in .env"
+                "claude CLI not found in PATH. "
+                "Install Claude Code and run `claude setup-token`."
             )
 
     async def send_message(
@@ -37,22 +35,28 @@ class ClaudeClient:
         temperature: float = 0.7,
         tools: list[dict] | None = None,
     ) -> ClaudeResponse:
-        kwargs: dict[str, Any] = {
-            "model": model,
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "system": system_prompt,
-            "messages": [{"role": "user", "content": user_message}],
-        }
-        if tools:
-            kwargs["tools"] = tools
+        prompt = f"{system_prompt}\n\n{user_message}"
 
-        response = await self._client.messages.create(**kwargs)
-        return self._parse_response(
-            response,
-            model,
-            messages=[{"role": "user", "content": user_message}],
+        cmd = [
+            self._claude_path,
+            "-p", prompt,
+            "--model", model,
+            "--output-format", "json",
+        ]
+
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
         )
+        stdout, stderr = await proc.communicate()
+
+        if proc.returncode != 0:
+            error_msg = stderr.decode().strip() or "claude CLI failed"
+            raise RuntimeError(f"claude CLI error (exit {proc.returncode}): {error_msg}")
+
+        data = json.loads(stdout.decode())
+        return self._parse_cli_response(data, model)
 
     async def send_tool_results(
         self,
@@ -64,76 +68,51 @@ class ClaudeClient:
         temperature: float = 0.7,
         tools: list[dict] | None = None,
     ) -> ClaudeResponse:
-        # Build tool_result content blocks
-        result_content = [
-            {
-                "type": "tool_result",
-                "tool_use_id": tr["tool_use_id"],
-                "content": tr["content"],
-            }
-            for tr in tool_results
-        ]
+        # Build a single prompt combining conversation history + tool results
+        parts = [system_prompt]
+        for msg in messages:
+            content = msg.get("content", "")
+            if isinstance(content, str):
+                parts.append(content)
+            elif isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and block.get("type") == "text":
+                        parts.append(block["text"])
 
-        updated_messages = [
-            *messages,
-            {"role": "user", "content": result_content},
-        ]
+        for tr in tool_results:
+            parts.append(f"Tool result: {tr['content']}")
 
-        kwargs: dict[str, Any] = {
-            "model": model,
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "system": system_prompt,
-            "messages": updated_messages,
-        }
-        if tools:
-            kwargs["tools"] = tools
+        prompt = "\n\n".join(parts)
+        return await self.send_message(
+            system_prompt="",
+            user_message=prompt,
+            model=model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            tools=tools,
+        )
 
-        response = await self._client.messages.create(**kwargs)
-        return self._parse_response(response, model, messages=updated_messages)
-
-    def _parse_response(
-        self,
-        response: Any,
-        model: str,
-        messages: list[dict[str, Any]],
+    def _parse_cli_response(
+        self, data: dict[str, Any], model: str
     ) -> ClaudeResponse:
-        text = ""
-        tool_calls: list[dict[str, Any]] = []
+        result_text = data.get("result", "")
+        usage = data.get("usage", {})
+        input_tokens = usage.get("input_tokens", 0)
+        output_tokens = usage.get("output_tokens", 0)
+        actual_model = model
 
-        for block in response.content:
-            if block.type == "text":
-                text += block.text
-            elif block.type == "tool_use":
-                tool_calls.append({
-                    "id": block.id,
-                    "name": block.name,
-                    "input": block.input,
-                })
-
-        # Build the full message history including assistant response
-        assistant_content = []
-        for block in response.content:
-            if block.type == "text":
-                assistant_content.append({"type": "text", "text": block.text})
-            elif block.type == "tool_use":
-                assistant_content.append({
-                    "type": "tool_use",
-                    "id": block.id,
-                    "name": block.name,
-                    "input": block.input,
-                })
-
-        full_messages = [
-            *messages,
-            {"role": "assistant", "content": assistant_content},
-        ]
+        # Extract model from modelUsage if available
+        model_usage = data.get("modelUsage", {})
+        if model_usage:
+            actual_model = next(iter(model_usage.keys()), model)
 
         return ClaudeResponse(
-            text=text,
-            input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens,
-            model=model,
-            tool_calls=tool_calls if tool_calls else None,
-            messages=full_messages,
+            text=result_text,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            model=actual_model,
+            messages=[
+                {"role": "user", "content": "prompt"},
+                {"role": "assistant", "content": [{"type": "text", "text": result_text}]},
+            ],
         )
