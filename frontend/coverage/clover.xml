@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage generated="1773587948354" clover="3.2.0">
+  <project timestamp="1773587948354" name="All files">
+    <metrics statements="183" coveredstatements="177" conditionals="152" coveredconditionals="134" methods="88" coveredmethods="83" elements="423" coveredelements="394" complexity="0" loc="183" ncloc="183" packages="7" files="13" classes="13"/>
+    <package name="api">
+      <metrics statements="10" coveredstatements="10" conditionals="8" coveredconditionals="8" methods="5" coveredmethods="5"/>
+      <file name="tasks.ts" path="/Users/leeyc/workspace/사이드/taska/frontend/src/api/tasks.ts">
+        <metrics statements="10" coveredstatements="10" conditionals="8" coveredconditionals="8" methods="5" coveredmethods="5"/>
+        <line num="14" count="2" type="stmt"/>
+        <line num="15" count="2" type="cond" truecount="2" falsecount="0"/>
+        <line num="16" count="2" type="cond" truecount="2" falsecount="0"/>
+        <line num="17" count="2" type="cond" truecount="2" falsecount="0"/>
+        <line num="18" count="2" type="stmt"/>
+        <line num="19" count="2" type="stmt"/>
+        <line num="25" count="1" type="stmt"/>
+        <line num="32" count="1" type="stmt"/>
+        <line num="42" count="1" type="stmt"/>
+        <line num="49" count="1" type="stmt"/>
+      </file>
+    </package>
+    <package name="components.kanban">
+      <metrics statements="5" coveredstatements="5" conditionals="11" coveredconditionals="11" methods="3" coveredmethods="3"/>
+      <file name="KanbanCard.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/kanban/KanbanCard.tsx">
+        <metrics statements="5" coveredstatements="5" conditionals="11" coveredconditionals="11" methods="3" coveredmethods="3"/>
+        <line num="15" count="15" type="stmt"/>
+        <line num="18" count="15" type="stmt"/>
+        <line num="23" count="15" type="stmt"/>
+        <line num="28" count="2" type="cond" truecount="2" falsecount="0"/>
+        <line num="38" count="1" type="stmt"/>
+      </file>
+    </package>
+    <package name="components.task-detail">
+      <metrics statements="59" coveredstatements="59" conditionals="57" coveredconditionals="53" methods="29" coveredmethods="29"/>
+      <file name="AgentDropdown.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/task-detail/AgentDropdown.tsx">
+        <metrics statements="7" coveredstatements="7" conditionals="2" coveredconditionals="2" methods="4" coveredmethods="4"/>
+        <line num="12" count="62" type="stmt"/>
+        <line num="15" count="5" type="cond" truecount="2" falsecount="0"/>
+        <line num="16" count="4" type="stmt"/>
+        <line num="17" count="4" type="stmt"/>
+        <line num="20" count="62" type="stmt"/>
+        <line num="24" count="4" type="stmt"/>
+        <line num="30" count="122" type="stmt"/>
+      </file>
+      <file name="RunHistorySection.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/task-detail/RunHistorySection.tsx">
+        <metrics statements="13" coveredstatements="13" conditionals="11" coveredconditionals="11" methods="3" coveredmethods="3"/>
+        <line num="8" count="2" type="stmt"/>
+        <line num="11" count="19" type="cond" truecount="4" falsecount="0"/>
+        <line num="12" count="17" type="stmt"/>
+        <line num="13" count="17" type="stmt"/>
+        <line num="14" count="17" type="stmt"/>
+        <line num="15" count="17" type="stmt"/>
+        <line num="16" count="17" type="cond" truecount="2" falsecount="0"/>
+        <line num="17" count="2" type="stmt"/>
+        <line num="21" count="28" type="cond" truecount="2" falsecount="0"/>
+        <line num="22" count="21" type="stmt"/>
+        <line num="25" count="7" type="stmt"/>
+        <line num="27" count="7" type="stmt"/>
+        <line num="32" count="17" type="stmt"/>
+      </file>
+      <file name="TaskInfoSection.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/task-detail/TaskInfoSection.tsx">
+        <metrics statements="18" coveredstatements="18" conditionals="14" coveredconditionals="13" methods="7" coveredmethods="7"/>
+        <line num="12" count="145" type="stmt"/>
+        <line num="13" count="145" type="stmt"/>
+        <line num="14" count="145" type="cond" truecount="2" falsecount="0"/>
+        <line num="16" count="145" type="stmt"/>
+        <line num="17" count="43" type="cond" truecount="2" falsecount="0"/>
+        <line num="18" count="36" type="stmt"/>
+        <line num="19" count="36" type="cond" truecount="2" falsecount="0"/>
+        <line num="24" count="4" type="cond" truecount="2" falsecount="0"/>
+        <line num="25" count="4" type="stmt"/>
+        <line num="29" count="1" type="stmt"/>
+        <line num="30" count="1" type="cond" truecount="1" falsecount="1"/>
+        <line num="31" count="1" type="stmt"/>
+        <line num="34" count="145" type="cond" truecount="2" falsecount="0"/>
+        <line num="35" count="45" type="stmt"/>
+        <line num="41" count="32" type="stmt"/>
+        <line num="46" count="1" type="stmt"/>
+        <line num="71" count="100" type="stmt"/>
+        <line num="78" count="7" type="stmt"/>
+      </file>
+      <file name="WorkflowEditor.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/task-detail/WorkflowEditor.tsx">
+        <metrics statements="20" coveredstatements="20" conditionals="26" coveredconditionals="23" methods="14" coveredmethods="14"/>
+        <line num="27" count="154" type="stmt"/>
+        <line num="28" count="77" type="cond" truecount="2" falsecount="0"/>
+        <line num="31" count="1" type="cond" truecount="1" falsecount="1"/>
+        <line num="32" count="1" type="stmt"/>
+        <line num="33" count="1" type="stmt"/>
+        <line num="34" count="2" type="stmt"/>
+        <line num="38" count="1" type="cond" truecount="1" falsecount="1"/>
+        <line num="39" count="1" type="stmt"/>
+        <line num="40" count="1" type="stmt"/>
+        <line num="41" count="2" type="stmt"/>
+        <line num="45" count="6" type="stmt"/>
+        <line num="46" count="3" type="stmt"/>
+        <line num="49" count="77" type="cond" truecount="2" falsecount="0"/>
+        <line num="50" count="29" type="stmt"/>
+        <line num="69" count="48" type="stmt"/>
+        <line num="84" count="93" type="stmt"/>
+        <line num="85" count="93" type="stmt"/>
+        <line num="92" count="1" type="stmt"/>
+        <line num="93" count="1" type="stmt"/>
+        <line num="94" count="3" type="stmt"/>
+      </file>
+      <file name="WorkflowStepItem.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/task-detail/WorkflowStepItem.tsx">
+        <metrics statements="1" coveredstatements="1" conditionals="4" coveredconditionals="4" methods="1" coveredmethods="1"/>
+        <line num="19" count="102" type="stmt"/>
+      </file>
+    </package>
+    <package name="components.ui">
+      <metrics statements="10" coveredstatements="10" conditionals="7" coveredconditionals="6" methods="5" coveredmethods="5"/>
+      <file name="Badge.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/ui/Badge.tsx">
+        <metrics statements="3" coveredstatements="3" conditionals="3" coveredconditionals="2" methods="1" coveredmethods="1"/>
+        <line num="5" count="4" type="stmt"/>
+        <line num="21" count="153" type="cond" truecount="1" falsecount="1"/>
+        <line num="22" count="153" type="stmt"/>
+      </file>
+      <file name="ProgressBar.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/ui/ProgressBar.tsx">
+        <metrics statements="2" coveredstatements="2" conditionals="2" coveredconditionals="2" methods="1" coveredmethods="1"/>
+        <line num="8" count="1" type="stmt"/>
+        <line num="9" count="1" type="stmt"/>
+      </file>
+      <file name="Toast.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/components/ui/Toast.tsx">
+        <metrics statements="5" coveredstatements="5" conditionals="2" coveredconditionals="2" methods="3" coveredmethods="3"/>
+        <line num="4" count="1" type="stmt"/>
+        <line num="16" count="4" type="cond" truecount="2" falsecount="0"/>
+        <line num="18" count="3" type="stmt"/>
+        <line num="21" count="6" type="stmt"/>
+        <line num="28" count="1" type="stmt"/>
+      </file>
+    </package>
+    <package name="hooks">
+      <metrics statements="13" coveredstatements="13" conditionals="0" coveredconditionals="0" methods="9" coveredmethods="9"/>
+      <file name="useToast.ts" path="/Users/leeyc/workspace/사이드/taska/frontend/src/hooks/useToast.ts">
+        <metrics statements="13" coveredstatements="13" conditionals="0" coveredconditionals="0" methods="9" coveredmethods="9"/>
+        <line num="11" count="1" type="stmt"/>
+        <line num="14" count="17" type="stmt"/>
+        <line num="15" count="17" type="stmt"/>
+        <line num="17" count="17" type="stmt"/>
+        <line num="18" count="10" type="stmt"/>
+        <line num="19" count="10" type="stmt"/>
+        <line num="20" count="10" type="stmt"/>
+        <line num="22" count="10" type="stmt"/>
+        <line num="24" count="10" type="stmt"/>
+        <line num="25" count="3" type="stmt"/>
+        <line num="29" count="17" type="stmt"/>
+        <line num="30" count="1" type="stmt"/>
+        <line num="33" count="17" type="stmt"/>
+      </file>
+    </package>
+    <package name="routes.tasks">
+      <metrics statements="75" coveredstatements="69" conditionals="63" coveredconditionals="50" methods="35" coveredmethods="30"/>
+      <file name="$taskId.tsx" path="/Users/leeyc/workspace/사이드/taska/frontend/src/routes/tasks/$taskId.tsx">
+        <metrics statements="75" coveredstatements="69" conditionals="63" coveredconditionals="50" methods="35" coveredmethods="30"/>
+        <line num="27" count="1" type="stmt"/>
+        <line num="37" count="84" type="stmt"/>
+        <line num="38" count="84" type="stmt"/>
+        <line num="41" count="84" type="stmt"/>
+        <line num="43" count="24" type="stmt"/>
+        <line num="46" count="84" type="stmt"/>
+        <line num="48" count="23" type="stmt"/>
+        <line num="53" count="84" type="stmt"/>
+        <line num="55" count="15" type="stmt"/>
+        <line num="60" count="84" type="stmt"/>
+        <line num="62" count="22" type="stmt"/>
+        <line num="65" count="84" type="cond" truecount="2" falsecount="0"/>
+        <line num="66" count="84" type="stmt"/>
+        <line num="67" count="84" type="stmt"/>
+        <line num="68" count="124" type="stmt"/>
+        <line num="71" count="84" type="cond" truecount="4" falsecount="0"/>
+        <line num="72" count="84" type="cond" truecount="2" falsecount="0"/>
+        <line num="73" count="84" type="cond" truecount="2" falsecount="0"/>
+        <line num="74" count="84" type="stmt"/>
+        <line num="77" count="84" type="cond" truecount="2" falsecount="0"/>
+        <line num="78" count="84" type="stmt"/>
+        <line num="80" count="84" type="stmt"/>
+        <line num="81" count="84" type="cond" truecount="2" falsecount="2"/>
+        <line num="82" count="0" type="stmt"/>
+        <line num="87" count="84" type="stmt"/>
+        <line num="88" count="2" type="stmt"/>
+        <line num="90" count="1" type="stmt"/>
+        <line num="91" count="1" type="stmt"/>
+        <line num="94" count="84" type="stmt"/>
+        <line num="95" count="2" type="stmt"/>
+        <line num="97" count="1" type="cond" truecount="1" falsecount="1"/>
+        <line num="98" count="1" type="stmt"/>
+        <line num="100" count="1" type="stmt"/>
+        <line num="103" count="1" type="stmt"/>
+        <line num="106" count="84" type="stmt"/>
+        <line num="107" count="1" type="stmt"/>
+        <line num="110" count="1" type="stmt"/>
+        <line num="111" count="1" type="stmt"/>
+        <line num="113" count="0" type="stmt"/>
+        <line num="116" count="84" type="stmt"/>
+        <line num="118" count="3" type="cond" truecount="1" falsecount="1"/>
+        <line num="119" count="3" type="stmt"/>
+        <line num="121" count="2" type="stmt"/>
+        <line num="122" count="1" type="stmt"/>
+        <line num="125" count="84" type="stmt"/>
+        <line num="127" count="3" type="cond" truecount="1" falsecount="1"/>
+        <line num="128" count="3" type="stmt"/>
+        <line num="131" count="1" type="stmt"/>
+        <line num="132" count="1" type="stmt"/>
+        <line num="135" count="2" type="cond" truecount="2" falsecount="0"/>
+        <line num="138" count="2" type="stmt"/>
+        <line num="143" count="84" type="stmt"/>
+        <line num="144" count="2" type="stmt"/>
+        <line num="148" count="84" type="stmt"/>
+        <line num="149" count="2" type="cond" truecount="1" falsecount="1"/>
+        <line num="152" count="84" type="stmt"/>
+        <line num="153" count="2" type="stmt"/>
+        <line num="157" count="84" type="stmt"/>
+        <line num="159" count="1" type="cond" truecount="1" falsecount="1"/>
+        <line num="160" count="2" type="stmt"/>
+        <line num="161" count="1" type="stmt"/>
+        <line num="162" count="2" type="stmt"/>
+        <line num="165" count="1" type="stmt"/>
+        <line num="170" count="84" type="stmt"/>
+        <line num="172" count="0" type="stmt"/>
+        <line num="173" count="0" type="stmt"/>
+        <line num="174" count="0" type="stmt"/>
+        <line num="176" count="84" type="stmt"/>
+        <line num="179" count="84" type="cond" truecount="2" falsecount="0"/>
+        <line num="180" count="22" type="stmt"/>
+        <line num="183" count="62" type="cond" truecount="4" falsecount="0"/>
+        <line num="184" count="1" type="stmt"/>
+        <line num="192" count="61" type="stmt"/>
+        <line num="217" count="183" type="stmt"/>
+        <line num="268" count="0" type="cond" truecount="1" falsecount="6"/>
+      </file>
+    </package>
+    <package name="utils">
+      <metrics statements="11" coveredstatements="11" conditionals="6" coveredconditionals="6" methods="2" coveredmethods="2"/>
+      <file name="kanban-rules.ts" path="/Users/leeyc/workspace/사이드/taska/frontend/src/utils/kanban-rules.ts">
+        <metrics statements="11" coveredstatements="11" conditionals="6" coveredconditionals="6" methods="2" coveredmethods="2"/>
+        <line num="12" count="1" type="stmt"/>
+        <line num="19" count="35" type="cond" truecount="2" falsecount="0"/>
+        <line num="20" count="30" type="stmt"/>
+        <line num="29" count="13" type="stmt"/>
+        <line num="30" count="13" type="cond" truecount="4" falsecount="0"/>
+        <line num="32" count="1" type="stmt"/>
+        <line num="34" count="1" type="stmt"/>
+        <line num="36" count="1" type="stmt"/>
+        <line num="38" count="10" type="stmt"/>
+        <line num="43" count="1" type="stmt"/>
+        <line num="50" count="1" type="stmt"/>
+      </file>
+    </package>
+  </project>
+</coverage>
