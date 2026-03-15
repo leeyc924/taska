@@ -20,6 +20,8 @@ class Agent(SQLModel, table=True):
     can_spawn_sub: bool = False
     max_sub_agents: int = 0
     default_timeout_ms: int = 300000
+    prompt_name: str | None = None
+    prompt_label: str | None = None
     deleted_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

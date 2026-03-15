@@ -4,9 +4,12 @@ from app.models.task import Task, TaskStatus
 from app.models.agent import Agent
 from app.models.workflow import Workflow, Step
 from app.models.execution import WorkflowRun, StepExecution, RunStatus, ExecutionStatus
+from app.models.context_document import ContextDocument
+from app.models.mcp_server import McpServer
 
 __all__ = [
     "Project", "Task", "TaskStatus", "Agent",
     "Workflow", "Step", "WorkflowRun", "StepExecution",
     "RunStatus", "ExecutionStatus",
+    "ContextDocument", "McpServer",
 ]

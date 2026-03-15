@@ -1,5 +1,5 @@
 import { createRootRoute, Outlet, Link } from "@tanstack/react-router";
-import { LayoutDashboard, FolderKanban, Bot, Play, Settings } from "lucide-react";
+import { LayoutDashboard, FolderKanban, Bot, BookOpen, Play, Settings } from "lucide-react";
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -14,6 +14,7 @@ function RootLayout() {
           <NavLink to="/" icon={<LayoutDashboard size={18} />} label="Dashboard" />
           <NavLink to="/projects" icon={<FolderKanban size={18} />} label="Projects" />
           <NavLink to="/agents" icon={<Bot size={18} />} label="Agents" />
+          <NavLink to="/context-library" icon={<BookOpen size={18} />} label="Library" />
           <NavLink to="/runs" icon={<Play size={18} />} label="Runs" />
         </nav>
         <div className="mt-auto">

@@ -48,6 +48,10 @@ class StepExecution(SQLModel, table=True):
     output_context: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
     artifacts: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     token_usage: dict[str, int] = Field(default_factory=dict, sa_column=Column(JSON))
+    routing_decision: dict[str, str] | None = Field(default=None, sa_column=Column(JSON))
+    quality_score: float | None = None
+    score_source: str | None = None  # "manual" | "llm_judge"
+    score_details: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
     estimated_cost: float | None = None
     duration_ms: int | None = None
     error: str | None = None

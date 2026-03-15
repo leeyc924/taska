@@ -11,7 +11,7 @@ from app.models.task import Task
 from app.models.workflow import Workflow, Step
 from app.models.execution import WorkflowRun, StepExecution, RunStatus, ExecutionStatus
 from app.schemas.workflow import WorkflowCreate, WorkflowUpdate, WorkflowResponse, StepResponse
-from app.schemas.execution import WorkflowRunResponse, StepExecutionResponse
+from app.schemas.execution import WorkflowRunResponse, StepExecutionResponse, RunFromStepRequest
 
 # Router for task-scoped workflow creation
 task_workflows_router = APIRouter(prefix="/api/tasks", tags=["workflows"])
@@ -212,6 +212,63 @@ async def run_workflow(workflow_id: uuid.UUID, session: AsyncSession = Depends(g
     await session.refresh(workflow_run)
 
     # Reload step executions after commit
+    se_result = await session.execute(
+        select(StepExecution).where(StepExecution.workflow_run_id == workflow_run.id)
+    )
+    loaded_step_executions = se_result.scalars().all()
+
+    return WorkflowRunResponse(
+        **workflow_run.model_dump(),
+        step_executions=[StepExecutionResponse(**se.model_dump()) for se in loaded_step_executions],
+    )
+
+
+@workflows_router.post("/{workflow_id}/run-from-step", status_code=201, response_model=WorkflowRunResponse)
+async def run_from_step(
+    workflow_id: uuid.UUID,
+    body: RunFromStepRequest,
+    session: AsyncSession = Depends(get_session),
+):
+    workflow = await session.get(Workflow, workflow_id)
+    if not workflow:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    # Compute run_number
+    max_run_result = await session.execute(
+        select(func.max(WorkflowRun.run_number)).where(WorkflowRun.workflow_id == workflow_id)
+    )
+    max_run_number = max_run_result.scalar_one() or 0
+    run_number = max_run_number + 1
+
+    workflow_run = WorkflowRun(
+        workflow_id=workflow_id,
+        run_number=run_number,
+        status=RunStatus.pending,
+        context=body.context_snapshot,
+    )
+    session.add(workflow_run)
+    await session.flush()
+
+    # Get only steps with order >= step_order
+    steps_result = await session.execute(
+        select(Step)
+        .where(Step.workflow_id == workflow_id, Step.order >= body.step_order)
+        .order_by(Step.order)
+    )
+    steps = steps_result.scalars().all()
+
+    for step in steps:
+        session.add(
+            StepExecution(
+                workflow_run_id=workflow_run.id,
+                step_id=step.id,
+                status=ExecutionStatus.pending,
+            )
+        )
+
+    await session.commit()
+    await session.refresh(workflow_run)
+
     se_result = await session.execute(
         select(StepExecution).where(StepExecution.workflow_run_id == workflow_run.id)
     )

@@ -144,6 +144,8 @@ class WorkflowEngine:
                     ),
                     can_spawn_sub=agent.can_spawn_sub,
                     max_sub_agents=agent.max_sub_agents,
+                    prompt_name=agent.prompt_name,
+                    prompt_label=agent.prompt_label,
                 )
 
                 if trace_id:
@@ -174,6 +176,11 @@ class WorkflowEngine:
                         "input_tokens": agent_result.input_tokens,
                         "output_tokens": agent_result.output_tokens,
                     }
+                    if agent_result.routing_decision:
+                        se.routing_decision = {
+                            "model": agent_result.routing_decision.model,
+                            "reason": agent_result.routing_decision.reason,
+                        }
                     se.duration_ms = agent_result.duration_ms
                     se.finished_at = datetime.now(timezone.utc)
 

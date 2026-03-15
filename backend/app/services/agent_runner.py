@@ -5,6 +5,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
+from app.services.langfuse_client import LangfuseClient
+from app.services.model_router import ModelRouter, RoutingDecision
 from app.utils.claude_client import ClaudeClient, ClaudeResponse
 from app.utils.file_store import FileStore
 
@@ -41,6 +43,7 @@ class AgentResult:
     output_tokens: int
     duration_ms: int
     model: str
+    routing_decision: RoutingDecision | None = None
     sub_agent_results: list["AgentResult"] = ()  # type: ignore[assignment]
 
 
@@ -51,9 +54,13 @@ class AgentRunner:
         self,
         claude_client: ClaudeClient | None = None,
         file_store: FileStore | None = None,
+        model_router: ModelRouter | None = None,
+        langfuse_client: LangfuseClient | None = None,
     ) -> None:
         self.claude_client = claude_client or ClaudeClient()
         self.file_store = file_store or FileStore()
+        self.model_router = model_router or ModelRouter()
+        self.langfuse = langfuse_client or LangfuseClient()
 
     async def run(
         self,
@@ -70,11 +77,26 @@ class AgentRunner:
         on_log: Callable[[str], Awaitable[None]] | None = None,
         can_spawn_sub: bool = False,
         max_sub_agents: int = 0,
+        prompt_name: str | None = None,
+        prompt_label: str | None = None,
     ) -> AgentResult:
         start = time.monotonic()
 
+        # Resolve prompt: prefer Langfuse versioned prompt, fall back to system_prompt
+        resolved_prompt = system_prompt
+        if prompt_name:
+            fetched = self.langfuse.fetch_prompt(prompt_name, label=prompt_label)
+            if fetched:
+                resolved_prompt = fetched["text"]
+
+        routing = self.model_router.route(user_message, model=model)
+        resolved_model = routing.model
+
         if on_log:
-            await on_log(f"Agent started -- model: {model}")
+            label = f"Agent started -- model: {resolved_model}"
+            if routing.reason != "explicit_model":
+                label += f" (auto: {routing.reason})"
+            await on_log(label)
 
         tools = [SPAWN_SUB_AGENT_TOOL] if can_spawn_sub else None
         sub_agent_results: list[AgentResult] = []
@@ -85,9 +107,9 @@ class AgentRunner:
         try:
             response = await asyncio.wait_for(
                 self.claude_client.send_message(
-                    system_prompt=system_prompt,
+                    system_prompt=resolved_prompt,
                     user_message=user_message,
-                    model=model,
+                    model=resolved_model,
                     max_tokens=max_tokens,
                     temperature=temperature,
                     tools=tools,
@@ -127,7 +149,7 @@ class AgentRunner:
                     sub_result = await self._run_sub_agent(
                         system_prompt=sub_prompt,
                         user_message=sub_task,
-                        model=model,
+                        model=resolved_model,
                         max_tokens=max_tokens,
                         temperature=temperature,
                         timeout_ms=timeout_ms,
@@ -159,10 +181,10 @@ class AgentRunner:
             try:
                 response = await asyncio.wait_for(
                     self.claude_client.send_tool_results(
-                        system_prompt=system_prompt,
+                        system_prompt=resolved_prompt,
                         messages=response.messages,
                         tool_results=tool_results,
-                        model=model,
+                        model=resolved_model,
                         max_tokens=max_tokens,
                         temperature=temperature,
                         tools=tools,
@@ -196,6 +218,7 @@ class AgentRunner:
             output_tokens=total_output_tokens,
             duration_ms=duration_ms,
             model=response.model,
+            routing_decision=routing if routing.reason != "explicit_model" else None,
             sub_agent_results=sub_agent_results,
         )
 

@@ -2,7 +2,8 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlmodel import SQLModel, Field
+from sqlmodel import SQLModel, Field, Column
+from sqlalchemy import JSON
 
 
 class Workflow(SQLModel, table=True):
@@ -18,4 +19,5 @@ class Step(SQLModel, table=True):
     agent_id: uuid.UUID = Field(foreign_key="agent.id")
     order: int
     timeout_ms: int | None = None
+    context_document_ids: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

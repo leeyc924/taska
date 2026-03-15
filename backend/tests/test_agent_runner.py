@@ -1,9 +1,10 @@
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.services.agent_runner import AgentRunner, AgentResult
+from app.services.langfuse_client import LangfuseClient
 from app.utils.claude_client import ClaudeResponse
 
 
@@ -483,3 +484,101 @@ class TestAgentRunnerRun:
             step_id="s",
         )
         assert result.artifacts == []
+
+    @pytest.mark.asyncio
+    async def test_langfuse_prompt_used_when_configured(self):
+        """When prompt_name is set and Langfuse returns a prompt, it overrides system_prompt."""
+        client = _make_mock_client("result")
+        mock_langfuse = MagicMock(spec=LangfuseClient)
+        mock_langfuse.fetch_prompt.return_value = {
+            "text": "Langfuse prompt text",
+            "version": 5,
+        }
+
+        runner = AgentRunner(claude_client=client, langfuse_client=mock_langfuse)
+        result = await runner.run(
+            system_prompt="original prompt",
+            user_message="msg",
+            model="test-model",
+            max_tokens=100,
+            temperature=0.5,
+            timeout_ms=5000,
+            project_id="p",
+            task_id="t",
+            run_id="r",
+            step_id="s",
+            prompt_name="my-prompt",
+            prompt_label="prod",
+        )
+
+        mock_langfuse.fetch_prompt.assert_called_once_with("my-prompt", label="prod")
+        # Verify the Langfuse prompt was used (check the system_prompt in the call)
+        call_kwargs = client.send_message.call_args.kwargs
+        assert call_kwargs["system_prompt"] == "Langfuse prompt text"
+        assert result.output_text == "result"
+
+    @pytest.mark.asyncio
+    async def test_auto_model_routing_log(self):
+        """When model is 'auto', the log message includes routing reason."""
+        client = _make_mock_client("text")
+        runner = AgentRunner(claude_client=client)
+        logs: list[str] = []
+
+        async def capture_log(msg: str):
+            logs.append(msg)
+
+        await runner.run(
+            system_prompt="sys",
+            user_message="Hello",  # short = simple_prompt -> haiku
+            model="auto",
+            max_tokens=100,
+            temperature=0.5,
+            timeout_ms=5000,
+            project_id="p",
+            task_id="t",
+            run_id="r",
+            step_id="s",
+            on_log=capture_log,
+        )
+
+        assert any("auto: simple_prompt" in log for log in logs)
+        assert any("haiku" in log for log in logs)
+
+    @pytest.mark.asyncio
+    async def test_routing_decision_included_for_auto_model(self):
+        """AgentResult includes routing_decision when model is auto."""
+        client = _make_mock_client("text")
+        runner = AgentRunner(claude_client=client)
+        result = await runner.run(
+            system_prompt="sys",
+            user_message="Hello",
+            model="auto",
+            max_tokens=100,
+            temperature=0.5,
+            timeout_ms=5000,
+            project_id="p",
+            task_id="t",
+            run_id="r",
+            step_id="s",
+        )
+        assert result.routing_decision is not None
+        assert result.routing_decision.model == "claude-haiku-4-5"
+
+    @pytest.mark.asyncio
+    async def test_routing_decision_none_for_explicit_model(self):
+        """AgentResult has no routing_decision when model is explicit."""
+        client = _make_mock_client("text")
+        runner = AgentRunner(claude_client=client)
+        result = await runner.run(
+            system_prompt="sys",
+            user_message="Hello",
+            model="test-model",
+            max_tokens=100,
+            temperature=0.5,
+            timeout_ms=5000,
+            project_id="p",
+            task_id="t",
+            run_id="r",
+            step_id="s",
+        )
+        assert result.routing_decision is None

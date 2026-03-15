@@ -1,5 +1,5 @@
 import { apiFetch } from "./client";
-import type { Workflow, WorkflowRun, PaginatedResponse } from "../types";
+import type { Workflow, WorkflowRun, PaginatedResponse, StepExecution } from "../types";
 
 export interface WorkflowCreateData {
   steps?: Array<{
@@ -64,4 +64,58 @@ export function listRuns(params?: ListRunsParams): Promise<PaginatedResponse<Wor
 
 export function getRun(runId: string): Promise<WorkflowRun> {
   return apiFetch<WorkflowRun>(`/workflow-runs/${runId}`);
+}
+
+export function runFromStep(
+  workflowId: string,
+  stepOrder: number,
+  contextSnapshot: Record<string, unknown>
+): Promise<WorkflowRun> {
+  return apiFetch<WorkflowRun>(`/workflows/${workflowId}/run-from-step`, {
+    method: "POST",
+    body: JSON.stringify({ step_order: stepOrder, context_snapshot: contextSnapshot }),
+  });
+}
+
+export interface SuggestedStep {
+  agent_id: string;
+  order: number;
+  rationale: string;
+}
+
+export interface GenerateWorkflowResponse {
+  steps: SuggestedStep[];
+}
+
+export function generateWorkflow(
+  taskDescription: string,
+): Promise<GenerateWorkflowResponse> {
+  return apiFetch<GenerateWorkflowResponse>("/workflows/generate", {
+    method: "POST",
+    body: JSON.stringify({ task_description: taskDescription }),
+  });
+}
+
+export function scoreExecution(
+  executionId: string,
+  score: number,
+): Promise<StepExecution> {
+  return apiFetch<StepExecution>(`/step-executions/${executionId}/score`, {
+    method: "POST",
+    body: JSON.stringify({ score, source: "manual" }),
+  });
+}
+
+export interface AutoScoreResult {
+  score: number;
+  source: string;
+  details: Record<string, unknown>;
+}
+
+export function autoScoreExecution(
+  executionId: string,
+): Promise<AutoScoreResult> {
+  return apiFetch<AutoScoreResult>(`/step-executions/${executionId}/auto-score`, {
+    method: "POST",
+  });
 }

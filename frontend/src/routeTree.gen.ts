@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as RunsIndexRouteImport } from './routes/runs/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as ContextLibraryIndexRouteImport } from './routes/context-library/index'
 import { Route as AgentsIndexRouteImport } from './routes/agents/index'
 import { Route as TasksTaskIdRouteImport } from './routes/tasks/$taskId'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects/$projectId'
@@ -37,6 +38,11 @@ const RunsIndexRoute = RunsIndexRouteImport.update({
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContextLibraryIndexRoute = ContextLibraryIndexRouteImport.update({
+  id: '/context-library/',
+  path: '/context-library/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AgentsIndexRoute = AgentsIndexRouteImport.update({
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/agents/': typeof AgentsIndexRoute
+  '/context-library/': typeof ContextLibraryIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/runs/': typeof RunsIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -83,6 +90,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/agents': typeof AgentsIndexRoute
+  '/context-library': typeof ContextLibraryIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/runs': typeof RunsIndexRoute
   '/settings': typeof SettingsIndexRoute
@@ -95,6 +103,7 @@ export interface FileRoutesById {
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/agents/': typeof AgentsIndexRoute
+  '/context-library/': typeof ContextLibraryIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/runs/': typeof RunsIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -108,6 +117,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/tasks/$taskId'
     | '/agents/'
+    | '/context-library/'
     | '/projects/'
     | '/runs/'
     | '/settings/'
@@ -119,6 +129,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/tasks/$taskId'
     | '/agents'
+    | '/context-library'
     | '/projects'
     | '/runs'
     | '/settings'
@@ -130,6 +141,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/tasks/$taskId'
     | '/agents/'
+    | '/context-library/'
     | '/projects/'
     | '/runs/'
     | '/settings/'
@@ -142,6 +154,7 @@ export interface RootRouteChildren {
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   TasksTaskIdRoute: typeof TasksTaskIdRoute
   AgentsIndexRoute: typeof AgentsIndexRoute
+  ContextLibraryIndexRoute: typeof ContextLibraryIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   RunsIndexRoute: typeof RunsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
@@ -175,6 +188,13 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects/'
       preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/context-library/': {
+      id: '/context-library/'
+      path: '/context-library'
+      fullPath: '/context-library/'
+      preLoaderRoute: typeof ContextLibraryIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agents/': {
@@ -222,6 +242,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   TasksTaskIdRoute: TasksTaskIdRoute,
   AgentsIndexRoute: AgentsIndexRoute,
+  ContextLibraryIndexRoute: ContextLibraryIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   RunsIndexRoute: RunsIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,

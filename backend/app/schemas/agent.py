@@ -17,6 +17,8 @@ class AgentCreate(BaseModel):
     can_spawn_sub: bool = False
     max_sub_agents: int = 0
     default_timeout_ms: int = 300000
+    prompt_name: str | None = None
+    prompt_label: str | None = None
 
 
 class AgentUpdate(BaseModel):
@@ -31,6 +33,8 @@ class AgentUpdate(BaseModel):
     can_spawn_sub: bool | None = None
     max_sub_agents: int | None = None
     default_timeout_ms: int | None = None
+    prompt_name: str | None = None
+    prompt_label: str | None = None
 
 
 class AgentResponse(BaseModel):
@@ -46,5 +50,7 @@ class AgentResponse(BaseModel):
     can_spawn_sub: bool
     max_sub_agents: int
     default_timeout_ms: int
+    prompt_name: str | None
+    prompt_label: str | None
     created_at: datetime
     updated_at: datetime

@@ -20,6 +20,7 @@ from app.models import (
     ExecutionStatus,
 )
 from app.services.agent_runner import AgentResult
+from app.services.model_router import RoutingDecision
 from app.services.workflow_engine import WorkflowEngine
 from app.services.context_manager import ContextManager
 
@@ -393,3 +394,34 @@ class TestWorkflowEngineStopAfterStep:
         async with engine_db() as session:
             run = await session.get(WorkflowRun, seed["run"].id)
             assert run.status == RunStatus.paused
+
+
+class TestWorkflowEngineRoutingDecision:
+    @pytest.mark.asyncio
+    async def test_routing_decision_stored_in_step_execution(self, engine_db):
+        """When agent_result includes routing_decision, it is saved to StepExecution."""
+        seed = await _seed_workflow(engine_db, num_steps=1)
+        results = [
+            AgentResult(
+                output_text="output",
+                summary="summary",
+                artifacts=[],
+                input_tokens=10,
+                output_tokens=20,
+                duration_ms=100,
+                model="claude-haiku-4-5",
+                routing_decision=RoutingDecision(
+                    model="claude-haiku-4-5", reason="simple_prompt"
+                ),
+            ),
+        ]
+        mock_runner = _make_mock_runner(results)
+        engine = WorkflowEngine(session_factory=engine_db, agent_runner=mock_runner)
+
+        await engine.execute(seed["run"].id)
+
+        async with engine_db() as session:
+            se = await session.get(StepExecution, seed["step_executions"][0].id)
+            assert se.routing_decision is not None
+            assert se.routing_decision["model"] == "claude-haiku-4-5"
+            assert se.routing_decision["reason"] == "simple_prompt"

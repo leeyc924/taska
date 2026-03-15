@@ -35,6 +35,8 @@ export interface Agent {
   can_spawn_sub: boolean;
   max_sub_agents: number;
   default_timeout_ms: number;
+  prompt_name: string | null;
+  prompt_label: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -65,8 +67,12 @@ export interface StepExecution {
   output_context: Record<string, unknown> | null;
   artifacts: string[];
   token_usage: { input_tokens?: number; output_tokens?: number };
+  routing_decision: { model: string; reason: string } | null;
   estimated_cost: number | null;
   duration_ms: number | null;
+  quality_score: number | null;
+  score_source: string | null;
+  score_details: Record<string, unknown> | null;
   error: string | null;
   started_at: string | null;
   finished_at: string | null;

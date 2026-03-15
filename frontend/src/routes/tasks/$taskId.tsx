@@ -1,11 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { ChevronRight, AlertCircle } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronRight, AlertCircle, Sparkles } from "lucide-react";
 import { getTask } from "../../api/tasks";
-import { getTaskWorkflow, listWorkflowRuns } from "../../api/workflows";
+import {
+  getTaskWorkflow,
+  listWorkflowRuns,
+  generateWorkflow,
+  createWorkflow,
+} from "../../api/workflows";
+import type { SuggestedStep } from "../../api/workflows";
 import { listAgents } from "../../api/agents";
 import { PipelineView } from "../../components/pipeline/PipelineView";
+import { TimelineView } from "../../components/pipeline/TimelineView";
+import { CostWaterfall } from "../../components/pipeline/CostWaterfall";
+import { WorkflowPreview } from "../../components/pipeline/WorkflowPreview";
 import { ControlButtons } from "../../components/monitoring/ControlButtons";
 import { LogStream } from "../../components/monitoring/LogStream";
 import { Badge } from "../../components/ui/Badge";
@@ -63,7 +72,40 @@ function TaskDetailPage() {
     agentsMap[agent.id] = agent.name;
   }
 
+  const [activeTab, setActiveTab] = useState<"Pipeline" | "Timeline" | "Cost">("Pipeline");
+  const [suggestedSteps, setSuggestedSteps] = useState<SuggestedStep[] | null>(null);
   const runStatus = latestRun?.status ?? "pending";
+
+  const generateMutation = useMutation({
+    mutationFn: (description: string) => generateWorkflow(description),
+    onSuccess: (data) => setSuggestedSteps(data.steps),
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      if (!suggestedSteps || !task) return Promise.resolve(null);
+      return createWorkflow(task.id, {
+        steps: suggestedSteps.map((s) => ({
+          agent_id: s.agent_id,
+          order: s.order,
+        })),
+      });
+    },
+    onSuccess: () => {
+      setSuggestedSteps(null);
+      queryClient.invalidateQueries({ queryKey: ["task-workflow", taskId] });
+    },
+  });
+
+  const handleGenerate = useCallback(() => {
+    if (task?.description) {
+      generateMutation.mutate(task.description);
+    }
+  }, [task?.description, generateMutation]);
+
+  const handleSaveWorkflow = useCallback(() => {
+    saveMutation.mutate();
+  }, [saveMutation]);
 
   function handlePause() {
     // WebSocket action — wired in a later task
@@ -134,10 +176,26 @@ function TaskDetailPage() {
         )}
       </div>
 
-      {/* Pipeline section */}
+      {/* Pipeline / Timeline / Cost section */}
       <div className="bg-surface border border-border rounded-lg p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-text">Pipeline</h3>
+          {/* Tab bar */}
+          <div className="flex gap-1">
+            {(["Pipeline", "Timeline", "Cost"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActiveTab(tab)}
+                className={`px-3 py-1 text-sm font-medium rounded transition-colors ${
+                  activeTab === tab
+                    ? "bg-primary text-white"
+                    : "text-muted hover:text-text hover:bg-border/40"
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
           {latestRun && (
             <span className="text-xs text-muted">
               Run #{latestRun.run_number}
@@ -148,13 +206,61 @@ function TaskDetailPage() {
         {workflowLoading ? (
           <p className="text-xs text-muted">Loading pipeline…</p>
         ) : workflow ? (
-          <PipelineView
-            steps={workflow.steps}
-            executions={stepExecutions}
-            agents={agentsMap}
-          />
+          <>
+            {activeTab === "Pipeline" && (
+              <PipelineView
+                steps={workflow.steps}
+                executions={stepExecutions}
+                agents={agentsMap}
+              />
+            )}
+            {activeTab === "Timeline" && (
+              <TimelineView
+                steps={workflow.steps}
+                executions={stepExecutions}
+                agents={agentsMap}
+              />
+            )}
+            {activeTab === "Cost" && (
+              <CostWaterfall
+                executions={stepExecutions}
+                agents={agentsMap}
+              />
+            )}
+          </>
         ) : (
-          <p className="text-xs text-muted">No workflow configured for this task.</p>
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-muted">No workflow configured for this task.</p>
+
+            {/* Generate Workflow button - only when task has a description and no preview yet */}
+            {task.description && !suggestedSteps && (
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={generateMutation.isPending}
+                className="self-start flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded bg-accent text-white hover:bg-accent/90 transition-colors disabled:opacity-50"
+              >
+                <Sparkles size={14} />
+                {generateMutation.isPending ? "Generating..." : "Generate Workflow"}
+              </button>
+            )}
+
+            {generateMutation.isError && (
+              <p className="text-xs text-error">
+                Failed to generate workflow. Please try again.
+              </p>
+            )}
+
+            {/* Show generated workflow preview */}
+            {suggestedSteps && (
+              <WorkflowPreview
+                steps={suggestedSteps}
+                agents={agentsMap}
+                onSave={handleSaveWorkflow}
+                saving={saveMutation.isPending}
+              />
+            )}
+          </div>
         )}
       </div>
 

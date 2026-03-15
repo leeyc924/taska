@@ -15,6 +15,11 @@ from app.routers import ws as ws_router
 from app.routers.workflow_runs import router as workflow_runs_router
 from app.routers.settings import router as settings_router
 from app.routers.stats import router as stats_router
+from app.routers import workflow_generate
+from app.routers.scoring import router as scoring_router
+from app.routers.context_library import router as context_library_router
+from app.routers.mcp_registry import registry_router as mcp_registry_router
+from app.routers.mcp_registry import servers_router as mcp_servers_router
 
 
 @asynccontextmanager
@@ -44,6 +49,11 @@ app.include_router(workflow_runs_router)
 app.include_router(ws_router.router)
 app.include_router(settings_router)
 app.include_router(stats_router)
+app.include_router(workflow_generate.router)
+app.include_router(scoring_router)
+app.include_router(context_library_router)
+app.include_router(mcp_registry_router)
+app.include_router(mcp_servers_router)
 
 
 @app.get("/api/health")

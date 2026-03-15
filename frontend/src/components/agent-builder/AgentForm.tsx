@@ -11,6 +11,8 @@ const MODEL_OPTIONS = [
   { value: "claude-haiku-4-5", label: "Claude Haiku 4.5" },
 ];
 
+type PromptSource = "direct" | "langfuse";
+
 export interface AgentFormData {
   name: string;
   model: string;
@@ -21,6 +23,8 @@ export interface AgentFormData {
   mcp_servers: Array<{ name: string; url: string; status?: "connected" | "disconnected" | "unknown" }>;
   skills: string[];
   tools: string[];
+  prompt_name: string | null;
+  prompt_label: string | null;
 }
 
 function defaultFormData(): AgentFormData {
@@ -34,6 +38,8 @@ function defaultFormData(): AgentFormData {
     mcp_servers: [],
     skills: [],
     tools: [],
+    prompt_name: null,
+    prompt_label: null,
   };
 }
 
@@ -48,6 +54,8 @@ function agentToFormData(agent: Agent): AgentFormData {
     mcp_servers: (agent.mcp_servers as Array<{ name: string; url: string; status?: "connected" | "disconnected" | "unknown" }>) ?? [],
     skills: agent.skills,
     tools: agent.tools,
+    prompt_name: agent.prompt_name,
+    prompt_label: agent.prompt_label,
   };
 }
 
@@ -60,6 +68,9 @@ interface AgentFormProps {
 export function AgentForm({ initial, onSubmit, isPending = false }: AgentFormProps) {
   const [form, setForm] = useState<AgentFormData>(
     initial ? agentToFormData(initial) : defaultFormData()
+  );
+  const [promptSource, setPromptSource] = useState<PromptSource>(
+    form.prompt_name ? "langfuse" : "direct"
   );
 
   function update<K extends keyof AgentFormData>(key: K, value: AgentFormData[K]) {
@@ -104,17 +115,79 @@ export function AgentForm({ initial, onSubmit, isPending = false }: AgentFormPro
             </select>
           </div>
 
-          {/* System Prompt */}
+          {/* Prompt Source Toggle */}
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-text">System Prompt</label>
-            <textarea
-              className="border border-border rounded-lg px-3 py-2 text-sm text-text bg-background focus:outline-none focus:ring-2 focus:ring-primary resize-none"
-              placeholder="You are a helpful assistant…"
-              rows={6}
-              value={form.system_prompt}
-              onChange={(e) => update("system_prompt", e.target.value)}
-            />
+            <label className="text-sm font-medium text-text">Prompt Source</label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
+                  promptSource === "direct"
+                    ? "bg-primary text-white border-primary"
+                    : "bg-background text-muted border-border hover:border-primary"
+                }`}
+                onClick={() => {
+                  setPromptSource("direct");
+                  update("prompt_name", null);
+                  update("prompt_label", null);
+                }}
+              >
+                Direct
+              </button>
+              <button
+                type="button"
+                className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
+                  promptSource === "langfuse"
+                    ? "bg-primary text-white border-primary"
+                    : "bg-background text-muted border-border hover:border-primary"
+                }`}
+                onClick={() => setPromptSource("langfuse")}
+              >
+                Langfuse
+              </button>
+            </div>
           </div>
+
+          {/* System Prompt (Direct) */}
+          {promptSource === "direct" && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-text">System Prompt</label>
+              <textarea
+                className="border border-border rounded-lg px-3 py-2 text-sm text-text bg-background focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                placeholder="You are a helpful assistant…"
+                rows={6}
+                value={form.system_prompt}
+                onChange={(e) => update("system_prompt", e.target.value)}
+              />
+            </div>
+          )}
+
+          {/* Langfuse Prompt Config */}
+          {promptSource === "langfuse" && (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium text-text">Prompt Name</label>
+                <input
+                  className="border border-border rounded-lg px-3 py-2 text-sm text-text bg-background focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder="my-prompt"
+                  value={form.prompt_name ?? ""}
+                  onChange={(e) => update("prompt_name", e.target.value || null)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium text-text">Label</label>
+                <input
+                  className="border border-border rounded-lg px-3 py-2 text-sm text-text bg-background focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder="prod, staging, test"
+                  value={form.prompt_label ?? ""}
+                  onChange={(e) => update("prompt_label", e.target.value || null)}
+                />
+              </div>
+              <p className="text-xs text-muted">
+                Falls back to system prompt if Langfuse is unavailable.
+              </p>
+            </div>
+          )}
 
           {/* Max Tokens */}
           <div className="flex flex-col gap-1.5">

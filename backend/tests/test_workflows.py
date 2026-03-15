@@ -300,3 +300,69 @@ async def test_prevent_concurrent_running_run_returns_409(client: AsyncClient, s
     run2 = await client.post(f"/api/workflows/{wid}/run")
     assert run2.status_code == 409
     assert "already in progress" in run2.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_run_from_step_creates_partial_run(client: AsyncClient):
+    """POST /api/workflows/{id}/run-from-step creates StepExecutions only for steps >= step_order."""
+    task_id = await create_project_and_task(client)
+    agent_ids = await create_agents(client, 3)
+
+    steps = [{"agent_id": aid, "order": i} for i, aid in enumerate(agent_ids)]
+    created = await client.post(f"/api/tasks/{task_id}/workflow", json={"steps": steps})
+    wid = created.json()["id"]
+
+    resp = await client.post(
+        f"/api/workflows/{wid}/run-from-step",
+        json={"step_order": 1, "context_snapshot": {"some": "data"}},
+    )
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["workflow_id"] == wid
+    assert data["run_number"] == 1
+    # Only steps with order >= 1 should have step executions (order 1 and 2)
+    assert len(data["step_executions"]) == 2
+
+    # Verify it increments run_number on a second call
+    resp2 = await client.post(
+        f"/api/workflows/{wid}/run-from-step",
+        json={"step_order": 2, "context_snapshot": {}},
+    )
+    assert resp2.status_code == 201
+    assert resp2.json()["run_number"] == 2
+    # Only step with order >= 2 (just order 2)
+    assert len(resp2.json()["step_executions"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_run_from_step_uses_context_snapshot(client: AsyncClient):
+    """POST /api/workflows/{id}/run-from-step sets context to the provided snapshot."""
+    task_id = await create_project_and_task(client)
+    agent_ids = await create_agents(client, 2)
+
+    steps = [{"agent_id": aid, "order": i} for i, aid in enumerate(agent_ids)]
+    created = await client.post(f"/api/tasks/{task_id}/workflow", json={"steps": steps})
+    wid = created.json()["id"]
+
+    snapshot = {"task_input": "replay", "step_results": {"0": "cached"}, "custom_key": 42}
+    resp = await client.post(
+        f"/api/workflows/{wid}/run-from-step",
+        json={"step_order": 1, "context_snapshot": snapshot},
+    )
+    assert resp.status_code == 201
+    ctx = resp.json()["context"]
+    assert ctx["task_input"] == "replay"
+    assert ctx["step_results"] == {"0": "cached"}
+    assert ctx["custom_key"] == 42
+
+
+@pytest.mark.asyncio
+async def test_run_from_step_workflow_not_found(client: AsyncClient):
+    """POST /api/workflows/{id}/run-from-step returns 404 for unknown workflow."""
+    fake_id = "00000000-0000-0000-0000-000000000000"
+    resp = await client.post(
+        f"/api/workflows/{fake_id}/run-from-step",
+        json={"step_order": 0, "context_snapshot": {}},
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Workflow not found"

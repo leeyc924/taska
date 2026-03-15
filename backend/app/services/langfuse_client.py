@@ -56,6 +56,18 @@ class LangfuseClient:
             usage=usage,
         )
 
+    def fetch_prompt(
+        self, name: str, label: str | None = None
+    ) -> dict | None:
+        """Fetch a versioned prompt from Langfuse. Returns None if unavailable."""
+        if not self._client:
+            return None
+        try:
+            prompt = self._client.get_prompt(name, label=label)
+            return {"text": prompt.prompt, "version": prompt.version}
+        except Exception:
+            return None
+
     def flush(self) -> None:
         if self._client:
             self._client.flush()
