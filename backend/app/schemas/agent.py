@@ -1,8 +1,11 @@
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, TYPE_CHECKING
 
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from app.schemas.sub_agent import SubAgentResponse
 
 
 class AgentCreate(BaseModel):
@@ -57,3 +60,4 @@ class AgentResponse(BaseModel):
     sub_agent_execution_mode: Literal["autonomous", "sequential", "parallel"]
     created_at: datetime
     updated_at: datetime
+    sub_agents: list[Any] = []
