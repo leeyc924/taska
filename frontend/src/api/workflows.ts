@@ -59,9 +59,9 @@ export function listRuns(params?: ListRunsParams): Promise<PaginatedResponse<Wor
   if (params?.page !== undefined) query.set("page", String(params.page));
   if (params?.limit !== undefined) query.set("limit", String(params.limit));
   const qs = query.toString();
-  return apiFetch<PaginatedResponse<WorkflowRun>>(`/runs${qs ? `?${qs}` : ""}`);
+  return apiFetch<PaginatedResponse<WorkflowRun>>(`/workflow-runs${qs ? `?${qs}` : ""}`);
 }
 
 export function getRun(runId: string): Promise<WorkflowRun> {
-  return apiFetch<WorkflowRun>(`/runs/${runId}`);
+  return apiFetch<WorkflowRun>(`/workflow-runs/${runId}`);
 }
