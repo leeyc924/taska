@@ -9,8 +9,39 @@ from sqlmodel import select, func
 from app.database import get_session
 from app.models.project import Project
 from app.models.task import Task, TaskStatus
-from app.schemas.task import TaskCreate, TaskUpdate, TaskResponse
+from app.models.workflow import Workflow
+from app.models.execution import WorkflowRun
+from app.schemas.task import TaskCreate, TaskUpdate, TaskResponse, WorkflowSummary
 from app.schemas.common import PaginatedResponse
+
+async def _build_task_response(session: AsyncSession, task: Task) -> TaskResponse:
+    """Build TaskResponse with workflow_summary from DB."""
+    wf_result = await session.execute(
+        select(Workflow).where(Workflow.task_id == task.id)
+    )
+    workflow = wf_result.scalars().first()
+
+    if workflow:
+        run_result = await session.execute(
+            select(WorkflowRun)
+            .where(WorkflowRun.workflow_id == workflow.id)
+            .order_by(WorkflowRun.created_at.desc())
+            .limit(1)
+        )
+        latest_run = run_result.scalars().first()
+        summary = WorkflowSummary(
+            workflow_id=str(workflow.id),
+            latest_run_id=str(latest_run.id) if latest_run else None,
+            latest_run_status=latest_run.status if latest_run else None,
+        )
+    else:
+        summary = WorkflowSummary()
+
+    return TaskResponse(
+        **task.model_dump(),
+        workflow_summary=summary,
+    )
+
 
 # Router for project-scoped task endpoints
 project_tasks_router = APIRouter(prefix="/api/projects", tags=["tasks"])
@@ -33,7 +64,7 @@ async def create_task(
     session.add(task)
     await session.commit()
     await session.refresh(task)
-    return TaskResponse(**task.model_dump())
+    return await _build_task_response(session, task)
 
 
 @project_tasks_router.get("/{project_id}/tasks", response_model=PaginatedResponse[TaskResponse])
@@ -57,8 +88,9 @@ async def list_tasks(
     )
     tasks = result.scalars().all()
 
+    items = [await _build_task_response(session, t) for t in tasks]
     return PaginatedResponse(
-        items=[TaskResponse(**t.model_dump()) for t in tasks],
+        items=items,
         total=total,
         page=page,
         limit=limit,
@@ -70,7 +102,7 @@ async def get_task(task_id: uuid.UUID, session: AsyncSession = Depends(get_sessi
     task = await session.get(Task, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    return TaskResponse(**task.model_dump())
+    return await _build_task_response(session, task)
 
 
 @tasks_router.patch("/{task_id}", response_model=TaskResponse)
@@ -93,7 +125,7 @@ async def update_task(
     session.add(task)
     await session.commit()
     await session.refresh(task)
-    return TaskResponse(**task.model_dump())
+    return await _build_task_response(session, task)
 
 
 @tasks_router.delete("/{task_id}", status_code=204)

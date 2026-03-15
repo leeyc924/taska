@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from app.models.task import TaskStatus
+from app.models.execution import RunStatus
 
 
 class TaskCreate(BaseModel):
@@ -17,6 +18,12 @@ class TaskUpdate(BaseModel):
     status: TaskStatus | None = None
 
 
+class WorkflowSummary(BaseModel):
+    workflow_id: str | None = None
+    latest_run_id: str | None = None
+    latest_run_status: RunStatus | None = None
+
+
 class TaskResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
@@ -25,3 +32,4 @@ class TaskResponse(BaseModel):
     status: TaskStatus
     created_at: datetime
     updated_at: datetime
+    workflow_summary: WorkflowSummary = WorkflowSummary()
