@@ -62,6 +62,20 @@ async def create_workflow(
     return await _build_workflow_response(workflow, session)
 
 
+@task_workflows_router.get("/{task_id}/workflow", response_model=WorkflowResponse)
+async def get_task_workflow(task_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
+    task = await session.get(Task, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    result = await session.execute(select(Workflow).where(Workflow.task_id == task_id))
+    workflow = result.scalar_one_or_none()
+    if not workflow:
+        raise HTTPException(status_code=404, detail="Workflow not found for this task")
+
+    return await _build_workflow_response(workflow, session)
+
+
 @workflows_router.get("/{workflow_id}", response_model=WorkflowResponse)
 async def get_workflow(workflow_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
     workflow = await session.get(Workflow, workflow_id)
@@ -102,6 +116,35 @@ async def update_workflow(
     await session.refresh(workflow)
 
     return await _build_workflow_response(workflow, session)
+
+
+@workflows_router.get("/{workflow_id}/runs", response_model=list[WorkflowRunResponse])
+async def list_workflow_runs(workflow_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
+    workflow = await session.get(Workflow, workflow_id)
+    if not workflow:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    runs_result = await session.execute(
+        select(WorkflowRun)
+        .where(WorkflowRun.workflow_id == workflow_id)
+        .order_by(WorkflowRun.run_number.desc())
+    )
+    runs = runs_result.scalars().all()
+
+    response_runs = []
+    for run in runs:
+        se_result = await session.execute(
+            select(StepExecution).where(StepExecution.workflow_run_id == run.id)
+        )
+        step_executions = se_result.scalars().all()
+        response_runs.append(
+            WorkflowRunResponse(
+                **run.model_dump(),
+                step_executions=[StepExecutionResponse(**se.model_dump()) for se in step_executions],
+            )
+        )
+
+    return response_runs
 
 
 @workflows_router.post("/{workflow_id}/run", status_code=201, response_model=WorkflowRunResponse)

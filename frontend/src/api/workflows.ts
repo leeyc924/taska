@@ -15,8 +15,16 @@ export interface ListRunsParams {
   limit?: number;
 }
 
+export function getTaskWorkflow(taskId: string): Promise<Workflow> {
+  return apiFetch<Workflow>(`/tasks/${taskId}/workflow`);
+}
+
 export function getWorkflow(id: string): Promise<Workflow> {
   return apiFetch<Workflow>(`/workflows/${id}`);
+}
+
+export function listWorkflowRuns(workflowId: string): Promise<WorkflowRun[]> {
+  return apiFetch<WorkflowRun[]>(`/workflows/${workflowId}/runs`);
 }
 
 export function createWorkflow(
